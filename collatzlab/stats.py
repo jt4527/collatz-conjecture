@@ -560,9 +560,55 @@ def sample_starts(conn, count: int = 20_000, seed: int = 42) -> List[int]:
     return sorted(rng.sample(range(lo, hi + 1), k))
 
 
+def delay_records(conn, per_class: int = 3) -> Dict:
+    """"Hardest numbers" by digit length (delay records per magnitude class).
+
+    For every digit-length class, the starts with the largest total stopping
+    time - the classic record table of the Collatz literature (e.g. 27, 97,
+    6171, 77031, ...). Computed with one windowed scan.
+    """
+    rows = conn.execute(
+        """
+        SELECT digit_len, rn, start, steps, peak FROM (
+            SELECT length(CAST(start AS TEXT)) AS digit_len, start, steps, peak,
+                   ROW_NUMBER() OVER (PARTITION BY length(CAST(start AS TEXT))
+                                      ORDER BY steps DESC, start ASC) AS rn
+              FROM sequences WHERE guard_hit IS NULL
+        ) WHERE rn <= ? ORDER BY digit_len, rn
+        """,
+        (per_class,),
+    ).fetchall()
+    if not rows:
+        return {"name": "delay_records", "title": "Delay records by digit length",
+                "markdown": "_No resolved trajectories logged._", "data": {}}
+
+    by_class = {}
+    for r in rows:
+        by_class.setdefault(r["digit_len"], []).append(
+            (r["start"], r["steps"], r["peak"]))
+
+    md_parts = []
+    for d in sorted(by_class):
+        entries = by_class[d]
+        champ = entries[0]
+        others = ", ".join(f"{s:,} ({st} steps)" for s, st, _ in entries[1:])
+        md_parts.append(
+            f"* **{d}-digit starts**: hardest is **n = {champ[0]:,}** with "
+            f"**{champ[1]:,} steps** (peak {champ[2]:,})"
+            + (f" - runners-up: {others}" if others else "")
+        )
+    md = ("The hardest number for each magnitude class - each sets a new "
+          "record for total stopping time at its size:\n\n" + "\n".join(md_parts))
+    return {
+        "name": "delay_records", "title": "Delay records by digit length",
+        "markdown": md, "data": {"per_class": per_class, "classes": by_class},
+    }
+
+
 SECTIONS = {
     "overview": overview,
     "records": record_setters,
+    "delay_records": delay_records,
     "distribution": distribution,
     "parity": parity_summary,
     "residue": residue_classes,

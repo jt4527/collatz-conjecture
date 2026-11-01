@@ -98,3 +98,113 @@ def run_range(conn, start: int, end: int, *,
         "next_number": n if interrupted else end + 1,
         "interrupted": interrupted,
     }
+
+
+# --------------------------------------------------------------------------
+# Parallel scanning: worker processes compute chunks, one writer feeds SQLite
+# --------------------------------------------------------------------------
+
+_WORKER_ENGINE = None
+
+
+def _compute_chunk(task):
+    """Top-level worker: compute one chunk of starting numbers.
+
+    Returns sequence rows (start, steps, peak, peak_index, odd_steps, glide,
+    guard_hit). Each worker keeps one warm tail cache across its chunks.
+    """
+    global _WORKER_ENGINE
+    lo, hi, cache_bound, max_steps = task
+    if (_WORKER_ENGINE is None
+            or _WORKER_ENGINE.cache_bound != cache_bound
+            or _WORKER_ENGINE.max_steps != max_steps):
+        _WORKER_ENGINE = CollatzEngine(cache_bound=cache_bound,
+                                       max_steps=max_steps)
+    engine = _WORKER_ENGINE
+    rows = []
+    guard = 0
+    for n in range(lo, hi + 1):
+        res = engine.compute(n)
+        if res.resolved:
+            steps = res.steps
+        else:
+            steps = None
+            guard += 1
+        rows.append((res.start, steps, res.peak, res.peak_index,
+                     res.odd_steps, res.glide, None if res.resolved else 1))
+    return rows, guard
+
+
+def run_range_parallel(conn, start: int, end: int, *,
+                       workers: int = 4,
+                       chunk_size: int = 250_000,
+                       batch_size: int = 250_000,
+                       max_steps: Optional[int] = None,
+                       cache_bound: int = 1 << 22,
+                       progress: bool = True) -> dict:
+    """Parallel variant of :func:`run_range`.
+
+    The range is split into chunks that worker processes compute in
+    parallel; a single writer process commits each chunk (plus the resume
+    marker) in one transaction, so results are identical to the serial run
+    and an interruption can never leave the log and resume point out of
+    sync. Chunk boundaries are the resume granularity.
+    """
+    import multiprocessing as mp
+
+    if start < 1 or end < start:
+        raise ValueError("invalid range")
+    workers = max(1, workers)
+    chunks = []
+    lo = start
+    while lo <= end:
+        hi = min(end, lo + chunk_size - 1)
+        chunks.append((lo, hi))
+        lo = hi + 1
+
+    writer = BatchWriter(conn, batch_size=batch_size)
+    t0 = time.time()
+    processed = 0
+    guard_hits = 0
+    interrupted = False
+    next_number = start
+    # The 'fork' context avoids re-importing __main__ in workers, so the
+    # scanner works from the CLI, scripts, and even interactive sessions.
+    try:
+        ctx = mp.get_context("fork")
+    except ValueError:  # pragma: no cover - platform without fork
+        ctx = mp.get_context()
+    pool = ctx.Pool(processes=workers)
+    try:
+        tasks = ((lo, hi, cache_bound, max_steps) for lo, hi in chunks)
+        for (lo, hi), (rows, guard) in zip(chunks, pool.imap(_compute_chunk,
+                                                            tasks)):
+            for row in rows:
+                writer.add_sequence(row)
+            guard_hits += guard
+            processed += hi - lo + 1
+            next_number = hi + 1
+            writer.flush(next_number=next_number)
+            if progress:
+                _progress(hi, start, end, t0, processed)
+    except KeyboardInterrupt:
+        interrupted = True
+        writer.flush(next_number=next_number)
+        if progress:
+            print(f"\n  interrupted - state saved at {next_number:,}; "
+                  f"resume with: collatzlab resume --end {end}", file=sys.stderr)
+    finally:
+        pool.terminate()
+        pool.join()
+
+    elapsed = time.time() - t0
+    return {
+        "start": start,
+        "end": end,
+        "processed": processed,
+        "guard_exceeded": guard_hits,
+        "elapsed": elapsed,
+        "rate": processed / elapsed if elapsed > 0 else 0.0,
+        "next_number": next_number if interrupted else end + 1,
+        "interrupted": interrupted,
+    }

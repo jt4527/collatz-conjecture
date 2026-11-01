@@ -51,16 +51,19 @@ the report degrades gracefully to text).
 | command | purpose |
 |---|---|
 | `run --start N --end M` | compute + log every start in [N, M]; resumable, Ctrl+C-safe |
+| `run ... --workers N` | parallel scanning: N compute workers feeding one writer (1.5-2x+ speedup) |
 | `resume --end M` | continue from the saved state (`meta.next_number`) |
 | `--log-trajectories` | (on `run`) also log **every value visited** in every trajectory into `visits` |
 | `--max-steps G` | safety guard: a trajectory exceeding G steps is logged as `guard_exceeded` instead of hanging - a potential counterexample would be recorded, not lost |
 | `status` | rows logged, range, resume point, guard hits, db size |
+| `dashboard` | rolling live statistics during a scan (exact cumulative stats from cheap delta aggregates; `--once` for scripts) |
 | `trajectory N [--full]` | pretty-print the hailstone sequence with a log-scale trail, cross-checked against the logged row |
 | `stats [--sections a,b,...]` | print any of the analysis sections below |
 | `records [--top K]` | champion (record-setting) numbers |
 | `report [--output f.md]` | full markdown report + charts (`reports/`, `reports/charts/`) |
 | `import-csv FILE` | import the legacy `collatz_data.csv` (preserves richer local rows) |
 | `export-csv FILE` | export the sequences log |
+| `export-trajectories FILE` | stream **full trajectories** (every visited value) to Parquet or gzip CSV in constant memory |
 | `compact` | losslessly compact the database (smaller on disk, verified) |
 | `bench` | engine benchmark |
 
@@ -127,6 +130,9 @@ engine (which carry extra fields) are preserved by the import.
 * **records** - *champion numbers*: starts that set a new record total
   stopping time (the "hardest" numbers, e.g. 27, 255, 1711...) and new peak
   records.
+* **delay_records** - the hardest number for every digit-length class
+  (1-digit: 9, 2-digit: 97, 3-digit: 6171...): the classic delay-records
+  table, with runners-up.
 * **distribution** - stopping-time histogram and peak/start ratio histogram.
 * **parity** - odd (3n+1) vs even (halving) step mix; the observed odd
   fraction below 1/2 is the statistical shadow of the conjecture's downward
@@ -146,8 +152,11 @@ engine (which carry extra fields) are preserved by the import.
 ### Development
 
 ```sh
-python3 -m unittest discover tests     # 27 tests
+python3 -m unittest discover tests     # 41 tests (run again with the
+                                       # collatz/ venv python to also cover
+                                       # the Parquet export path)
 python3 tests/spot_check_csv.py        # engine vs legacy CSV ground truth
+python3 tests/spot_check_random.py --db collatz_lab.db --start A --end B
 ```
 
 The engine is validated three ways: a naive reference implementation on
@@ -162,9 +171,28 @@ trajectory tails: ~195,000 starting numbers/second for sequential scans on
 this machine (Python 3.14), about 150x the original prototype. Scanning
 1..10^8 takes roughly 10 minutes; Ctrl+C commits and saves the resume point.
 
-### Ideas for future work
+### Shipped: the former "future work" list
 
-* Parallel scanning (multiple workers feeding one WAL database).
-* Rolling statistics dashboard over a long-running scan.
-* Deeper "hardest number" search: delay records by digit length.
-* Optional full-trajectory streaming export (parquet/arrow).
+All four ideas previously listed here are now implemented:
+
+* **Parallel scanning** - `run/resume --workers N` splits the range into
+  chunks computed by worker processes; one writer commits each chunk with
+  its resume marker in a single transaction (identical output to serial,
+  verified by tests; ~1.7x at 4 workers on this machine).
+* **Rolling statistics dashboard** - `collatzlab dashboard` shows exact
+  cumulative statistics over a live scan using cheap delta aggregates
+  (frontier, rate, ETA, mean steps, champion, highest peak, guard hits).
+* **Delay records by digit length** - the `delay_records` stats section and
+  chart: the hardest number per magnitude class.
+* **Streaming trajectory export** - `collatzlab export-trajectories` writes
+  every visited value to Parquet (zstd, via pyarrow) or gzip CSV in constant
+  memory, computed live or streamed from the `visits` log.
+
+Ideas for what could come next:
+
+* A browser-based visualisation of trajectories and records (served from
+  the database).
+* Distributed scanning across multiple machines (chunk protocol already
+  matches: ranges + per-chunk commit).
+* Exponent/predictor experiments: fitting glide distributions per residue
+  class, or testing Terras-style decay rates against theoretical bounds.

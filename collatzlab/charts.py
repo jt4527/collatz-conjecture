@@ -31,8 +31,8 @@ def generate_all(conn, results: List[Dict], outdir: str) -> List[str]:
     data = {r["name"]: r.get("data", {}) for r in results}
     plt.style.use("dark_background")
     written: List[str] = []
-    for fn in (_histogram, _champions, _peak_ratio, _benford, _residue,
-               _terras, _syracuse, _scatter):
+    for fn in (_histogram, _champions, _delay_records, _peak_ratio, _benford,
+               _residue, _terras, _syracuse, _scatter):
         try:
             path = fn(plt, conn, data, outdir)
         except Exception:
@@ -76,6 +76,27 @@ def _champions(plt, conn, data, outdir):
     ax.set_xlabel("starting number n")
     ax.set_ylabel("total steps (new record)")
     return _save(plt, fig, outdir, "champions_stopping_time.png")
+
+
+def _delay_records(plt, conn, data, outdir):
+    d = data.get("delay_records", {})
+    classes = d.get("classes", {})
+    if not classes:
+        return None
+    ds = sorted(int(k) for k in classes)
+    best = []
+    for k in ds:
+        entry = classes[str(k)] if str(k) in classes else classes[k]
+        best.append(entry[0][1])  # champion steps
+    fig, ax = plt.subplots(figsize=(9, 5))
+    ax.plot(ds, best, marker="o", color="gold", linewidth=2)
+    ax.set_yscale("log")
+    ax.set_title("Hardest number per digit length (champion stopping time)",
+                 fontsize=14)
+    ax.set_xlabel("digits in starting number")
+    ax.set_ylabel("total steps of the class champion (log scale)")
+    ax.set_xticks(ds)
+    return _save(plt, fig, outdir, "delay_records.png")
 
 
 def _peak_ratio(plt, conn, data, outdir):

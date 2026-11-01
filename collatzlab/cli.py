@@ -15,7 +15,7 @@ import time
 from . import __version__
 from . import stats as statsmod
 from .engine import CollatzEngine, walk
-from .runner import run_range
+from .runner import run_range, run_range_parallel
 from .storage import (compact_sequences, get_meta, open_db, open_db_read,
                       schema_checksum, set_meta)
 
@@ -44,6 +44,10 @@ def _add_run_args(sp):
                     help="rows per committed batch")
     sp.add_argument("--cache-bound", type=int, default=1 << 22,
                     help="tail cache size (values)")
+    sp.add_argument("--workers", type=int, default=1,
+                    help="parallel compute workers (1 = serial)")
+    sp.add_argument("--chunk-size", type=int, default=250_000,
+                    help="starting numbers per parallel chunk / resume unit")
     sp.add_argument("--quiet", action="store_true", help="suppress progress")
 def build_parser():
     p = argparse.ArgumentParser(
@@ -131,40 +135,79 @@ def build_parser():
                     help="also drop the steps index (smaller file, slower "
                          "histograms)")
     cp.set_defaults(func=cmd_compact)
+
+    db = sub.add_parser("dashboard",
+                        help="rolling live statistics for a long-running scan")
+    db.add_argument("--db", default=DEFAULT_DB)
+    db.add_argument("--interval", type=float, default=5.0,
+                    help="seconds between refreshes")
+    db.add_argument("--target", type=int, default=None,
+                    help="scan target (enables percentage + ETA)")
+    db.add_argument("--once", action="store_true",
+                    help="print one snapshot and exit")
+    db.set_defaults(func=cmd_dashboard)
+
+    ex2 = sub.add_parser("export-trajectories",
+                         help="stream full trajectories (every visited value)")
+    ex2.add_argument("output", help=".parquet or .csv.gz output path")
+    ex2.add_argument("--start", type=int, required=True)
+    ex2.add_argument("--end", type=int, required=True)
+    ex2.add_argument("--format", choices=["auto", "parquet", "csv.gz"],
+                     default="auto")
+    ex2.add_argument("--from-visits", action="store_true",
+                     help="export the logged visits table instead of "
+                          "computing trajectories")
+    ex2.add_argument("--db", default=DEFAULT_DB,
+                     help="database (only used with --from-visits)")
+    ex2.add_argument("--max-steps", type=int, default=None)
+    ex2.add_argument("--batch-rows", type=int, default=500_000)
+    ex2.set_defaults(func=cmd_export_trajectories)
     return p
-def cmd_run(args) -> int:
+def _run_scan(args, start: int) -> int:
     conn = open_db(args.db)
-    summary = run_range(
-        conn, args.start, args.end,
-        log_trajectories=args.log_trajectories,
-        batch_size=args.batch_size,
-        max_steps=args.max_steps,
-        cache_bound=args.cache_bound,
-        progress=not args.quiet,
-    )
+    workers = max(1, args.workers)
+    if workers > 1 and args.log_trajectories:
+        print("note: --log-trajectories requires serial mode; using 1 worker",
+              file=sys.stderr)
+        workers = 1
+    if workers > 1:
+        summary = run_range_parallel(
+            conn, start, args.end,
+            workers=workers,
+            chunk_size=args.chunk_size,
+            batch_size=args.batch_size,
+            max_steps=args.max_steps,
+            cache_bound=args.cache_bound,
+            progress=not args.quiet,
+        )
+    else:
+        summary = run_range(
+            conn, start, args.end,
+            log_trajectories=args.log_trajectories,
+            batch_size=args.batch_size,
+            max_steps=args.max_steps,
+            cache_bound=args.cache_bound,
+            progress=not args.quiet,
+        )
     set_meta(conn, "last_run_end", args.end)
     conn.commit()
     _print_run_summary(summary, args.db)
     return 0
 
 
+def cmd_run(args) -> int:
+    return _run_scan(args, args.start)
+
+
 def cmd_resume(args) -> int:
     conn = open_db(args.db)
     nxt = int(get_meta(conn, "next_number", "1") or 1)
+    conn.close()
     if nxt > args.end:
         print(f"nothing to do: state is at {nxt:,}, end is {args.end:,}")
         return 0
     print(f"resuming at {nxt:,}")
-    summary = run_range(
-        conn, nxt, args.end,
-        log_trajectories=args.log_trajectories,
-        batch_size=args.batch_size,
-        max_steps=args.max_steps,
-        cache_bound=args.cache_bound,
-        progress=not args.quiet,
-    )
-    _print_run_summary(summary, args.db)
-    return 0
+    return _run_scan(args, nxt)
 
 
 def _print_run_summary(summary, db_path):
@@ -476,3 +519,34 @@ def cmd_compact(args) -> int:
     print("\nVERIFICATION FAILED - aggregates differ, investigate before "
           "deleting anything!")
     return 1
+
+
+def cmd_dashboard(args) -> int:
+    from . import dashboard as dashmod
+    conn = _require_db(args.db)
+    if conn is None:
+        return 1
+    dashmod.run_dashboard(conn, target=args.target, interval=args.interval,
+                          once=args.once, db_path=args.db)
+    return 0
+
+
+def cmd_export_trajectories(args) -> int:
+    from . import export as exportmod
+    if args.start < 1 or args.end < args.start:
+        print("error: invalid range", file=sys.stderr)
+        return 1
+    conn = None
+    if args.from_visits:
+        conn = _require_db(args.db)
+        if conn is None:
+            return 1
+    print(f"exporting trajectories {args.start:,}..{args.end:,} "
+          f"to {args.output} ...", file=sys.stderr)
+    info = exportmod.export_trajectories(
+        args.output, args.start, args.end,
+        fmt=args.format, from_visits=args.from_visits, conn=conn,
+        max_steps=args.max_steps, batch_rows=args.batch_rows)
+    print(f"done: {info['rows']:,} trajectory rows -> {info['path']} "
+          f"({info['size'] / 1e6:,.1f} MB)")
+    return 0
