@@ -61,6 +61,7 @@ the report degrades gracefully to text).
 | `report [--output f.md]` | full markdown report + charts (`reports/`, `reports/charts/`) |
 | `import-csv FILE` | import the legacy `collatz_data.csv` (preserves richer local rows) |
 | `export-csv FILE` | export the sequences log |
+| `compact` | losslessly compact the database (smaller on disk, verified) |
 | `bench` | engine benchmark |
 
 ### What gets logged
@@ -68,14 +69,25 @@ the report degrades gracefully to text).
 SQLite database (`collatz_lab.db` by default; WAL mode):
 
 * **`sequences`** - one row per starting number run: `start`, `steps`
-  (total stopping time), `peak`, `peak_index`, `odd_steps`, `even_steps`,
-  `glide` (Terras' tau: steps to first drop below start), `status`
-  (`resolved` / `guard_exceeded`).
+  (total stopping time), `peak`, `peak_index`, `odd_steps`, `glide`
+  (Terras' tau: steps to first drop below start), `guard_hit` (NULL =
+  resolved; 1 = safety guard exceeded). Even steps are exactly
+  `steps - odd_steps` and are not stored.
 * **`visits`** - optional full trajectory log: one row per value visited per
   trajectory (`start`, `step`, `value`). This is literally "all of the numbers
   run"; it multiplies storage by the average trajectory length (~100-300x),
   so enable it per run for ranges you want to study in full.
 * **`meta`** - resume point and run bookkeeping.
+
+### Keeping the database small
+
+`collatzlab compact` rewrites the table losslessly and VACUUMs: it drops
+redundant storage (the derived even-steps column and the per-row status
+text) and repacks pages - typically ~25-35% smaller - then proves nothing
+was lost by comparing exact aggregate checksums before and after. Add
+`--drop-steps-index` to also drop the steps index (a bit smaller still,
+slower histograms). Run it any time the scan is paused; new rows written
+afterwards use the compact schema automatically.
 
 Note that `stats` and `report` aggregate over the logged rows with SQL:
 instant on million-row databases, several minutes on the 233M+ row datasets.

@@ -54,15 +54,15 @@ def overview(conn) -> Dict:
         SELECT COUNT(*)                          AS n,
                MIN(start)                        AS min_start,
                MAX(start)                        AS max_start,
-               SUM(status = 'resolved')          AS resolved,
-               SUM(status = 'guard_exceeded')    AS guard_hits,
+               SUM(guard_hit IS NULL)            AS resolved,
+               SUM(guard_hit IS NOT NULL)        AS guard_hits,
                SUM(steps)                        AS total_steps,
                AVG(steps)                        AS mean_steps,
                AVG(steps * steps)                AS mean_sq_steps,
                MIN(steps)                        AS min_steps,
                MAX(steps)                        AS max_steps,
                SUM(odd_steps)                    AS total_odd,
-               SUM(even_steps)                   AS total_even,
+               SUM(steps - odd_steps)            AS total_even,
                AVG(peak * 1.0 / start)           AS mean_peak_ratio,
                MAX(peak)                         AS max_peak,
                AVG(glide)                        AS mean_glide
@@ -91,7 +91,7 @@ def overview(conn) -> Dict:
                             ("p75", .75), ("p90", .90)):
             off = int(n * frac)
             r = conn.execute(
-                "SELECT steps FROM sequences WHERE status='resolved'"
+                "SELECT steps FROM sequences WHERE guard_hit IS NULL"
                 " ORDER BY steps LIMIT 1 OFFSET ?", (off,)
             ).fetchone()
             quantiles[label] = r["steps"] if r else None
@@ -136,21 +136,21 @@ def record_setters(conn, top: int = 15) -> Dict:
     """
     rows = conn.execute(
         """
-        SELECT start, steps, peak, status, prev_steps, prev_peak FROM (
-            SELECT start, steps, peak, status,
+        SELECT start, steps, peak, guard_hit, prev_steps, prev_peak FROM (
+            SELECT start, steps, peak, guard_hit,
                    MAX(steps) OVER w AS prev_steps,
                    MAX(peak)  OVER w AS prev_peak
               FROM sequences
               WINDOW w AS (ORDER BY start
                    ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
         )
-        WHERE (status = 'resolved' AND (prev_steps IS NULL OR steps > prev_steps))
+        WHERE (guard_hit IS NULL AND (prev_steps IS NULL OR steps > prev_steps))
            OR (prev_peak IS NULL OR peak > prev_peak)
         ORDER BY start
         """
     ).fetchall()
     champs = [r for r in rows
-              if r["status"] == "resolved"
+              if r["guard_hit"] is None
               and (r["prev_steps"] is None or r["steps"] > r["prev_steps"])]
     peak_champs = [r for r in rows
                    if r["prev_peak"] is None or r["peak"] > r["prev_peak"]]
@@ -189,7 +189,7 @@ numbers - each takes longer than every smaller start.
 def distribution(conn, bins: int = 24) -> Dict:
     row = conn.execute(
         "SELECT MIN(steps) AS lo, MAX(steps) AS hi, COUNT(*) AS n"
-        " FROM sequences WHERE status = 'resolved'"
+        " FROM sequences WHERE guard_hit IS NULL"
     ).fetchone()
     if not row["n"]:
         return {"name": "distribution", "title": "Distributions",
@@ -203,7 +203,7 @@ def distribution(conn, bins: int = 24) -> Dict:
     centers = [lo + (b + 0.5) * width for b in range(bins)]
     for r in conn.execute(
         "SELECT steps, COUNT(*) AS c FROM sequences"
-        " WHERE status = 'resolved' GROUP BY steps ORDER BY steps"
+        " WHERE guard_hit IS NULL GROUP BY steps ORDER BY steps"
     ):
         b = min(bins - 1, (r["steps"] - lo) // width)
         counts[b] += r["c"]
@@ -221,7 +221,7 @@ def distribution(conn, bins: int = 24) -> Dict:
 
     peak_means = conn.execute(
         f"SELECT (steps - {lo}) / {width} AS b, AVG(peak * 1.0 / start) AS m"
-        f" FROM sequences WHERE status = 'resolved' AND {pred}"
+        f" FROM sequences WHERE guard_hit IS NULL AND {pred}"
         f" GROUP BY b ORDER BY b"
     ).fetchall()
 
@@ -254,11 +254,12 @@ def parity_summary(conn) -> Dict:
     """Odd/even mix of all logged trajectories (the parity structure)."""
     row = conn.execute(
         """
-        SELECT SUM(odd_steps) AS so, SUM(even_steps) AS se,
+        SELECT SUM(odd_steps) AS so, SUM(steps - odd_steps) AS se,
                AVG(odd_steps * 1.0 / steps) AS mean_ratio,
                MIN(odd_steps * 1.0 / steps) AS min_ratio,
                MAX(odd_steps * 1.0 / steps) AS max_ratio,
-               AVG(odd_steps) AS mean_odd, AVG(even_steps) AS mean_even
+               AVG(odd_steps) AS mean_odd,
+               AVG(steps - odd_steps) AS mean_even
           FROM sequences WHERE steps > 0
         """
     ).fetchone()
@@ -300,7 +301,7 @@ def residue_classes(conn, moduli=(4, 8, 16, 64, 256)) -> Dict:
     base = []
     for r in conn.execute(
         "SELECT start % ? AS r, COUNT(*) AS c, AVG(steps) AS mean,"
-        " MAX(steps) AS mx FROM sequences WHERE status = 'resolved'"
+        " MAX(steps) AS mx FROM sequences WHERE guard_hit IS NULL"
         " GROUP BY r ORDER BY r",
         (big,),
     ):
@@ -312,7 +313,7 @@ def residue_classes(conn, moduli=(4, 8, 16, 64, 256)) -> Dict:
     out = []
     md_parts = []
     overall = conn.execute(
-        "SELECT AVG(steps) FROM sequences WHERE status = 'resolved'"
+        "SELECT AVG(steps) FROM sequences WHERE guard_hit IS NULL"
     ).fetchone()[0] or 0.0
     for m in moduli:
         if m == big:
@@ -405,7 +406,7 @@ def log_regression(conn) -> Dict:
                SUM(log2(start) * log2(start)) AS sxx,
                SUM(log2(start) * steps) AS sxy,
                SUM(steps * steps) AS syy
-          FROM sequences WHERE status = 'resolved' AND start >= 2
+          FROM sequences WHERE guard_hit IS NULL AND start >= 2
         """
     ).fetchone()
     n = row["n"] or 0

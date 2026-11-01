@@ -170,7 +170,7 @@ def _scatter(plt, conn, data, outdir):
         return None
     q = max(1, int(4096 * min(1.0, 5000 / d["n"])))
     rows = conn.execute(
-        f"SELECT start, steps FROM sequences WHERE status='resolved'"
+        f"SELECT start, steps FROM sequences WHERE guard_hit IS NULL"
         f" AND (start * 2654435761) % 4096 < {q} LIMIT 5000"
     ).fetchall()
     if not rows:

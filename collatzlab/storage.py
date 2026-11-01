@@ -6,7 +6,8 @@ meta       : key/value store for run bookkeeping (e.g. ``next_number`` so a
              scan can be resumed exactly where it stopped).
 sequences  : one row per *starting number* run - the summary log. Columns:
              start, steps (total stopping time; NULL if the safety guard was
-             hit), peak, peak_index, odd_steps, even_steps, glide, status.
+             hit), peak, peak_index, odd_steps, glide, guard_hit (NULL =
+             resolved). Even steps = steps - odd_steps and are not stored.
 visits     : optional full trajectory log - one row per *value visited* in
              every trajectory ("all of the numbers run"), keyed by
              (start, step). Enable per-run; it multiplies storage by the
@@ -29,15 +30,10 @@ CREATE TABLE IF NOT EXISTS sequences (
     peak        INTEGER NOT NULL,
     peak_index  INTEGER,
     odd_steps   INTEGER,
-    even_steps  INTEGER,
     glide       INTEGER,
-    status      TEXT NOT NULL DEFAULT 'resolved'
+    guard_hit   INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_sequences_steps ON sequences (steps);
--- partial index: guard-exceeded rows are almost always absent, so this
--- makes counterexample checks O(log n) even on billion-row tables
-CREATE INDEX IF NOT EXISTS idx_guard ON sequences (start)
-    WHERE status != 'resolved';
 CREATE TABLE IF NOT EXISTS visits (
     start  INTEGER NOT NULL,
     step   INTEGER NOT NULL,
@@ -46,10 +42,17 @@ CREATE TABLE IF NOT EXISTS visits (
 ) WITHOUT ROWID;
 """
 
+# Created separately (not in SCHEMA) so open_db can also open pre-compact
+# databases whose `sequences` table lacks the guard_hit column.
+GUARD_INDEX = (
+    "CREATE INDEX IF NOT EXISTS idx_guard ON sequences (start)"
+    " WHERE guard_hit IS NOT NULL"
+)
+
 SEQUENCE_INSERT = (
     "INSERT OR REPLACE INTO sequences"
-    "(start, steps, peak, peak_index, odd_steps, even_steps, glide, status)"
-    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    "(start, steps, peak, peak_index, odd_steps, glide, guard_hit)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?)"
 )
 VISIT_INSERT = "INSERT OR REPLACE INTO visits (start, step, value) VALUES (?, ?, ?)"
 
@@ -70,6 +73,10 @@ def open_db(path: str, *, read_only: bool = False) -> sqlite3.Connection:
         conn.execute("PRAGMA temp_store=FILE")
         conn.execute("PRAGMA cache_size=-64000")  # 64 MiB page cache
         conn.executescript(SCHEMA)
+        try:
+            conn.execute(GUARD_INDEX)
+        except sqlite3.OperationalError:
+            pass  # pre-compact database; index appears after compact
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -144,3 +151,84 @@ class BatchWriter:
             set_meta(self.conn, "next_number", next_number)
         self.conn.commit()
         self.pending = 0
+
+
+# --------------------------------------------------------------------------
+# Schema compaction (lossless)
+# --------------------------------------------------------------------------
+
+def _sequence_columns(conn) -> set:
+    # r[1] is the column name; positional access works with or without the
+    # sqlite3.Row row factory.
+    return {r[1] for r in conn.execute("PRAGMA table_info(sequences)")}
+
+
+def needs_migration(conn) -> bool:
+    """True if `sequences` is in the pre-compact schema (even_steps/status)."""
+    cols = _sequence_columns(conn)
+    return bool(cols) and "guard_hit" not in cols
+
+
+def schema_checksum(conn) -> dict:
+    """Exact aggregate fingerprint of the logged data.
+
+    Works with both schemas: even steps are read directly or derived as
+    steps - odd_steps (identical values), guard status from `status` or
+    `guard_hit`. Peak is fingerprinted modulo two primes so the sums stay
+    in exact 64-bit integer range.
+    """
+    cols = _sequence_columns(conn)
+    even_expr = "even_steps" if "even_steps" in cols else "(steps - odd_steps)"
+    guard_expr = ("CASE WHEN status = 'guard_exceeded' THEN 1 ELSE 0 END"
+                  if "status" in cols
+                  else "CASE WHEN guard_hit IS NOT NULL THEN 1 ELSE 0 END")
+    row = conn.execute(
+        f"SELECT COUNT(*), SUM(steps), SUM(odd_steps), SUM({even_expr}),"
+        f" SUM(peak_index), SUM(glide),"
+        f" SUM(peak % 1000000007), SUM(peak % 1000000009),"
+        f" SUM({guard_expr}) FROM sequences"
+    ).fetchone()
+    keys = ("count", "sum_steps", "sum_odd", "sum_even", "sum_peak_index",
+            "sum_glide", "peak_mod1", "peak_mod2", "guard_hits")
+    return dict(zip(keys, row))
+
+
+def compact_sequences(conn, *, drop_steps_index: bool = False) -> dict:
+    """Rewrite `sequences` into the compact schema, then VACUUM. Lossless.
+
+    Compaction drops only storage redundancy:
+      * ``even_steps`` disappears (always equal to steps - odd_steps);
+      * the ``status`` TEXT column becomes ``guard_hit`` INTEGER where NULL
+        means "resolved" - NULLs occupy zero per-row bytes.
+
+    Everything collected (start, steps, peak, peak_index, odd_steps, glide,
+    guard status) is preserved exactly; :func:`schema_checksum` before and
+    after proves it.
+    """
+    migrated = needs_migration(conn)
+    if migrated:
+        conn.execute("DROP TABLE IF EXISTS sequences_compact")
+        conn.execute(
+            "CREATE TABLE sequences_compact ("
+            " start INTEGER PRIMARY KEY, steps INTEGER, peak INTEGER,"
+            " peak_index INTEGER, odd_steps INTEGER, glide INTEGER,"
+            " guard_hit INTEGER)"
+        )
+        conn.execute(
+            "INSERT INTO sequences_compact"
+            " (start, steps, peak, peak_index, odd_steps, glide, guard_hit)"
+            " SELECT start, steps, peak, peak_index, odd_steps, glide,"
+            "        CASE WHEN status = 'guard_exceeded' THEN 1 ELSE NULL END"
+            "   FROM sequences ORDER BY start"
+        )
+        conn.execute("DROP TABLE sequences")
+        conn.execute("ALTER TABLE sequences_compact RENAME TO sequences")
+    if drop_steps_index:
+        conn.execute("DROP INDEX IF EXISTS idx_sequences_steps")
+    else:
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_sequences_steps"
+                     " ON sequences (steps)")
+    conn.execute(GUARD_INDEX)
+    conn.commit()
+    conn.execute("VACUUM")
+    return {"migrated": migrated, "drop_steps_index": drop_steps_index}

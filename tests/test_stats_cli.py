@@ -112,7 +112,7 @@ class TestCLI(StatsFixture):
         self.assertIn("200", out)
 
     def test_trajectory(self):
-        code, out = self._run(["trajectory", "27"])
+        code, out = self._run(["trajectory", "27", "--db", self.db])
         self.assertEqual(code, 0)
         self.assertIn("9,232", out)
         self.assertIn("111", out)

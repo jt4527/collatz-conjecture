@@ -16,7 +16,8 @@ from . import __version__
 from . import stats as statsmod
 from .engine import CollatzEngine, walk
 from .runner import run_range
-from .storage import get_meta, open_db, open_db_read, set_meta
+from .storage import (compact_sequences, get_meta, open_db, open_db_read,
+                      schema_checksum, set_meta)
 
 DEFAULT_DB = "collatz_lab.db"
 DEFAULT_REPORT = os.path.join("reports", "collatz_report.md")
@@ -122,6 +123,14 @@ def build_parser():
     be.add_argument("--end", type=int, default=1_000_000)
     be.add_argument("--cache-bound", type=int, default=1 << 22)
     be.set_defaults(func=cmd_bench)
+
+    cp = sub.add_parser("compact",
+                        help="losslessly compact the database (smaller on disk)")
+    cp.add_argument("--db", default=DEFAULT_DB)
+    cp.add_argument("--drop-steps-index", action="store_true",
+                    help="also drop the steps index (smaller file, slower "
+                         "histograms)")
+    cp.set_defaults(func=cmd_compact)
     return p
 def cmd_run(args) -> int:
     conn = open_db(args.db)
@@ -191,7 +200,7 @@ def cmd_status(args) -> int:
         "SELECT MIN(start) AS lo, MAX(start) AS hi FROM sequences"
     ).fetchone()
     guard_hits = conn.execute(
-        "SELECT COUNT(*) FROM sequences WHERE status != 'resolved'"
+        "SELECT COUNT(*) FROM sequences WHERE guard_hit IS NOT NULL"
     ).fetchone()[0]
     visits = conn.execute("SELECT COUNT(*) FROM visits").fetchone()[0]
     nxt = get_meta(conn, "next_number", "-")
@@ -243,9 +252,11 @@ def cmd_trajectory(args) -> int:
                            (args.n,)).fetchone()
         conn.close()
     if row is not None:
+        even = (row['steps'] or 0) - (row['odd_steps'] or 0)
+        st = 'guard_exceeded' if row['guard_hit'] is not None else 'resolved'
         print(f"\n  logged row: steps={row['steps']} peak={row['peak']:,} "
-              f"odd={row['odd_steps']} even={row['even_steps']} "
-              f"glide={row['glide']} status={row['status']}")
+              f"odd={row['odd_steps']} even={even} "
+              f"glide={row['glide']} status={st}")
     return 0
 
 
@@ -344,8 +355,8 @@ def cmd_import_csv(args) -> int:
         # fields the legacy CSV lacks) are preserved; the import fills gaps.
         conn.executemany(
             "INSERT OR IGNORE INTO sequences"
-            "(start, steps, peak, peak_index, odd_steps, even_steps, glide, status)"
-            " VALUES (?, ?, ?, NULL, ?, ?, NULL, 'resolved')", rows)
+            "(start, steps, peak, peak_index, odd_steps, glide, guard_hit)"
+            " VALUES (?, ?, ?, NULL, ?, NULL, NULL)", rows)
         conn.commit()
         done += len(rows)
         rows = []
@@ -370,8 +381,7 @@ def cmd_import_csv(args) -> int:
             steps = int(fields[1])
             peak = int(fields[2])
             odd = int(fields[3]) if len(fields) > 3 and fields[3] != "" else None
-            even = int(fields[4]) if len(fields) > 4 and fields[4] != "" else None
-            rows.append((start, steps, peak, odd, even))
+            rows.append((start, steps, peak, odd))
             if len(rows) >= args.batch_size:
                 flush()
     flush()
@@ -390,8 +400,10 @@ def cmd_export_csv(args) -> int:
     conn = _require_db(args.db)
     if conn is None:
         return 1
-    sql = ("SELECT start, steps, peak, odd_steps, even_steps, glide, status"
-           " FROM sequences")
+    sql = ("SELECT start, steps, peak, odd_steps,"
+           " steps - odd_steps AS even_steps, glide,"
+           " CASE WHEN guard_hit IS NULL THEN 'resolved'"
+           " ELSE 'guard_exceeded' END AS status FROM sequences")
     conds, params = [], []
     if args.start is not None:
         conds.append("start >= ?")
@@ -433,3 +445,34 @@ def cmd_bench(args) -> int:
           f"cache hits {engine.cache_hits:,})")
     print(f"checksum of total steps: {steps_total:,}")
     return 0
+
+
+def cmd_compact(args) -> int:
+    """Losslessly compact the database and prove nothing was lost."""
+    if not os.path.exists(args.db):
+        print(f"error: no database at {args.db}", file=sys.stderr)
+        return 1
+    size_before = os.path.getsize(args.db)
+    conn = open_db(args.db)
+    print("checksumming before compaction (full scan)...", file=sys.stderr)
+    before = schema_checksum(conn)
+    print("compacting (rewrite + VACUUM)...", file=sys.stderr)
+    result = compact_sequences(conn, drop_steps_index=args.drop_steps_index)
+    after = schema_checksum(conn)
+
+    print(f"\ndatabase      : {args.db}")
+    print(f"size          : {size_before / 1e9:,.2f} GB -> "
+          f"{os.path.getsize(args.db) / 1e9:,.2f} GB "
+          f"({100 * (1 - os.path.getsize(args.db) / size_before):.1f}% smaller)")
+    print(f"schema        : {'migrated to compact' if result['migrated'] else 'already compact'}"
+          f"{' + steps index dropped' if result['drop_steps_index'] else ''}")
+    print(f"rows          : {after['count']:,}")
+    for key in before:
+        mark = "OK " if before[key] == after[key] else "DIFF"
+        print(f"  [{mark}] {key}: {before[key]:,} -> {after[key]:,}")
+    if before == after:
+        print("\nverification: all aggregates identical - no data lost.")
+        return 0
+    print("\nVERIFICATION FAILED - aggregates differ, investigate before "
+          "deleting anything!")
+    return 1

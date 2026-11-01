@@ -61,16 +61,12 @@ def run_range(conn, start: int, end: int, *,
     try:
         while n <= end:
             res = engine.compute(n)
-            if res.resolved:
-                status = "resolved"
-                steps = res.steps
-            else:
-                status = "guard_exceeded"
-                steps = None
+            steps = res.steps if res.resolved else None
+            if not res.resolved:
                 guard_hits += 1
             writer.add_sequence(
                 (res.start, steps, res.peak, res.peak_index,
-                 res.odd_steps, res.even_steps, res.glide, status)
+                 res.odd_steps, res.glide, None if res.resolved else 1)
             )
             if log_trajectories:
                 for step, value in enumerate(walk(n)):

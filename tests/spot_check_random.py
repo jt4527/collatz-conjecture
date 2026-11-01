@@ -65,10 +65,11 @@ def main():
             print(f"n={n:,}: not logged (skipped)")
             continue
         exp = naive(n)
+        # even steps are derivable (steps - odd_steps) and no longer stored;
+        # legacy-imported rows also lack peak_index/glide - audit what exists.
         logged = {"steps": row["steps"], "peak": row["peak"],
                   "peak_index": row["peak_index"], "odd": row["odd_steps"],
-                  "even": row["even_steps"], "glide": row["glide"]}
-        # Legacy-imported rows lack peak_index/glide; audit what is present.
+                  "glide": row["glide"]}
         audited = {k: v for k, v in logged.items() if v is not None}
         skipped = [k for k, v in logged.items() if v is None]
         diffs = {k: (v, exp[k]) for k, v in audited.items() if v != exp[k]}

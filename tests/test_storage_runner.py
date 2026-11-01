@@ -8,8 +8,9 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from collatzlab.runner import run_range  # noqa: E402
-from collatzlab.storage import (BatchWriter, get_meta, open_db,  # noqa: E402
-                                open_db_read, set_meta)
+from collatzlab.storage import (BatchWriter, compact_sequences, get_meta,  # noqa: E402
+                                needs_migration, open_db, open_db_read,
+                                schema_checksum, set_meta)
 
 
 class TestStorage(unittest.TestCase):
@@ -36,11 +37,56 @@ class TestStorage(unittest.TestCase):
         with self.assertRaises(sqlite3.OperationalError):
             open_db_read(os.path.join(self.tmp, "missing.db"))
 
+    def test_compact_migration_is_lossless(self):
+        # build a pre-compact (even_steps/status) database by hand
+        path = os.path.join(self.tmp, "old.db")
+        conn = sqlite3.connect(path)
+        conn.row_factory = sqlite3.Row
+        conn.executescript("""
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE sequences (
+                start INTEGER PRIMARY KEY, steps INTEGER,
+                peak INTEGER NOT NULL, peak_index INTEGER, odd_steps INTEGER,
+                even_steps INTEGER, glide INTEGER,
+                status TEXT NOT NULL DEFAULT 'resolved');
+            CREATE INDEX idx_sequences_steps ON sequences (steps);
+        """)
+        rows = [(1, 0, 1, 0, 0, 0, 0, "resolved"),
+                (2, 1, 2, 0, 0, 1, 1, "resolved"),
+                (3, 7, 16, 3, 2, 5, 6, "resolved"),
+                (27, 111, 9232, 77, 41, 70, 96, "resolved"),
+                (5, None, 99, None, None, None, None, "guard_exceeded")]
+        conn.executemany("INSERT INTO sequences VALUES (?,?,?,?,?,?,?,?)", rows)
+        conn.execute("INSERT INTO meta VALUES ('next_number', '28')")
+        conn.commit()
+
+        self.assertTrue(needs_migration(conn))
+        before = schema_checksum(conn)
+        compact_sequences(conn)
+        self.assertFalse(needs_migration(conn))
+        self.assertEqual(before, schema_checksum(conn))
+
+        row = conn.execute("SELECT * FROM sequences WHERE start = 27").fetchone()
+        self.assertEqual(row["steps"], 111)
+        self.assertEqual(row["peak"], 9232)
+        self.assertEqual(row["peak_index"], 77)
+        self.assertEqual(row["odd_steps"], 41)
+        self.assertEqual(row["glide"], 96)
+        self.assertIsNone(row["guard_hit"])
+        g = conn.execute(
+            "SELECT guard_hit FROM sequences WHERE start = 5").fetchone()
+        self.assertEqual(g["guard_hit"], 1)
+        even = conn.execute(
+            "SELECT steps - odd_steps AS e FROM sequences WHERE start = 3"
+        ).fetchone()["e"]
+        self.assertEqual(even, 5)  # derived value preserved
+        self.assertEqual(get_meta(conn, "next_number"), "28")
+
     def test_batch_writer(self):
         conn = open_db(self.db)
         w = BatchWriter(conn, batch_size=3)
         for i in range(1, 8):
-            w.add_sequence((i, i, i, 0, 0, i, 0, "resolved"))
+            w.add_sequence((i, i, i, 0, 0, i, None))
             if w.full():
                 w.flush(next_number=i + 1)
         w.flush(next_number=8)
@@ -62,7 +108,7 @@ class TestRunner(unittest.TestCase):
         row = conn.execute("SELECT * FROM sequences WHERE start = 27").fetchone()
         self.assertEqual(row["steps"], 111)
         self.assertEqual(row["peak"], 9232)
-        self.assertEqual(row["status"], "resolved")
+        self.assertIsNone(row["guard_hit"])
         self.assertEqual(get_meta(conn, "next_number"), "501")
 
     def test_trajectory_logging(self):
@@ -90,9 +136,9 @@ class TestRunner(unittest.TestCase):
         conn = open_db(self.db)
         run_range(conn, 25, 30, max_steps=5, progress=False)
         rows = conn.execute(
-            "SELECT start, steps, status FROM sequences WHERE start = 27"
+            "SELECT start, steps, guard_hit FROM sequences WHERE start = 27"
         ).fetchall()
-        self.assertEqual(rows[0]["status"], "guard_exceeded")
+        self.assertEqual(rows[0]["guard_hit"], 1)
         self.assertIsNone(rows[0]["steps"])
 
 
