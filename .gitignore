@@ -1,0 +1,20 @@
+# runtime data - far too large for git (regenerate with `collatzlab run`
+# or `collatzlab import-csv collatz_data.csv`)
+*.db
+*.db-*
+collatz_data.csv
+collatz_state.json
+
+# virtualenv
+collatz/
+
+# generated artifacts (regenerate with `collatzlab report`)
+reports/
+/*.png
+
+# python noise
+__pycache__/
+*.pyc
+
+# editor noise
+*~

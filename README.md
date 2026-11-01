@@ -1,0 +1,158 @@
+# Collatz Conjecture Explorer
+
+Tools for running the Collatz (3n+1) conjecture, **logging every number run**,
+and generating statistics that are relevant to the conjecture.
+
+There are two generations of tooling in this directory:
+
+1. **`collatzlab/`** - the current application (Python package + CLI + tests).
+   Start here.
+2. **The original prototype scripts** (`collatz.py`, `collatz_gui.py`,
+   `summary.py`, `peak.py`, `histogram.py`, `scatter.py`, `benford.py`,
+   `oddsEvens.py`) and their data (`collatz_data.csv`, 233M rows, and the
+   `collatz/` virtualenv). Kept for reference; `collatzlab` can import the
+   old CSV so nothing is lost.
+
+---
+
+## collatzlab
+
+Runs the Collatz map over ranges of starting numbers, stores one row per
+starting number (and optionally every value visited along every trajectory),
+and computes statistics of relevance to the conjecture.
+
+### Quick start
+
+```sh
+cd ~/projects/collatz-conjecture
+
+# run the conjecture for every start in 1 .. 1,000,000 (takes ~5s)
+python3 -m collatzlab run --start 1 --end 1000000
+
+# look at one hailstone sequence
+python3 -m collatzlab trajectory 27
+
+# compute statistics
+python3 -m collatzlab stats
+
+# write a full markdown report + PNG charts to reports/
+python3 -m collatzlab report
+
+# what is logged so far?
+python3 -m collatzlab status
+```
+
+`./collatzlab.sh` is a launcher that works from any directory. Only the
+Python standard library is required; charts need `matplotlib` (optional -
+the report degrades gracefully to text).
+
+### Commands
+
+| command | purpose |
+|---|---|
+| `run --start N --end M` | compute + log every start in [N, M]; resumable, Ctrl+C-safe |
+| `resume --end M` | continue from the saved state (`meta.next_number`) |
+| `--log-trajectories` | (on `run`) also log **every value visited** in every trajectory into `visits` |
+| `--max-steps G` | safety guard: a trajectory exceeding G steps is logged as `guard_exceeded` instead of hanging - a potential counterexample would be recorded, not lost |
+| `status` | rows logged, range, resume point, guard hits, db size |
+| `trajectory N [--full]` | pretty-print the hailstone sequence with a log-scale trail, cross-checked against the logged row |
+| `stats [--sections a,b,...]` | print any of the analysis sections below |
+| `records [--top K]` | champion (record-setting) numbers |
+| `report [--output f.md]` | full markdown report + charts (`reports/`, `reports/charts/`) |
+| `import-csv FILE` | import the legacy `collatz_data.csv` (preserves richer local rows) |
+| `export-csv FILE` | export the sequences log |
+| `bench` | engine benchmark |
+
+### What gets logged
+
+SQLite database (`collatz_lab.db` by default; WAL mode):
+
+* **`sequences`** - one row per starting number run: `start`, `steps`
+  (total stopping time), `peak`, `peak_index`, `odd_steps`, `even_steps`,
+  `glide` (Terras' tau: steps to first drop below start), `status`
+  (`resolved` / `guard_exceeded`).
+* **`visits`** - optional full trajectory log: one row per value visited per
+  trajectory (`start`, `step`, `value`). This is literally "all of the numbers
+  run"; it multiplies storage by the average trajectory length (~100-300x),
+  so enable it per run for ranges you want to study in full.
+* **`meta`** - resume point and run bookkeeping.
+
+Note that `stats` and `report` aggregate over the logged rows with SQL:
+instant on million-row databases, several minutes on the 233M+ row datasets.
+`status` is always fast (O(log n) lookups). The trajectory-based sections
+(`terras`, `syracuse`) work on a random sample and stay fast regardless of
+database size.
+
+### Operational notes (big databases)
+
+* **Memory safety**: SQLite temporary structures (sorts, GROUP BY spools)
+  are configured to spill to real disk (`temp_store=FILE`, `SQLITE_TMPDIR`
+  set to the database's directory) - never to `/tmp`, which is tmpfs
+  (RAM-backed) on some systems and turns big aggregations into OOM kills.
+  A full report over 233M rows runs in well under 200 MB of RSS.
+* **Read-only commands** (`status`, `stats`, `records`, `report`,
+  `trajectory`, `export-csv`) open the database with `mode=ro` and never
+  take write locks, so they are safe to run while a scan is writing.
+* **Counterexample accounting**: trajectories that exceed `--max-steps` are
+  logged with `status='guard_exceeded'` (and `steps=NULL`) and surfaced by
+  `status`, `stats` and `report`. The partial `idx_guard` index keeps those
+  lookups instant at any table size.
+* The scan is the hot path: `run`/`resume` commit in batches, store the
+  resume point transactionally, and are Ctrl+C-safe at any moment.
+
+### The legacy dataset
+
+`collatz_data.csv` (7.3 GB, 233,265,781 rows, computed with the original
+scripts) has been imported into `collatz_lab.db` with
+`python3 -m collatzlab import-csv collatz_data.csv`, so the analyses cover
+every starting number from 1 to 233,265,781. Rows computed with the new
+engine (which carry extra fields) are preserved by the import.
+
+### Statistics (all conjecture-relevant)
+
+* **overview** - counts, mean/median/stdev/quantiles of stopping times,
+  peak excursions, odd/even mix, guard hits (possible counterexamples).
+* **records** - *champion numbers*: starts that set a new record total
+  stopping time (the "hardest" numbers, e.g. 27, 255, 1711...) and new peak
+  records.
+* **distribution** - stopping-time histogram and peak/start ratio histogram.
+* **parity** - odd (3n+1) vs even (halving) step mix; the observed odd
+  fraction below 1/2 is the statistical shadow of the conjecture's downward
+  drift.
+* **residue** - mean stopping time by n mod 2^k: shows the well-known
+  residue-class structure.
+* **benford** - leading digits of peak values vs Benford's law, with
+  chi-squared and Nigrini MAD conformity.
+* **regression** - least-squares fit T(n) ~ a*log2(n) + b, with r^2.
+* **terras** - Terras statistics: P(glide > k), the fraction of starts not
+  yet dropped below their starting value after k steps (Terras' theorem says
+  this tail vanishes for almost every n).
+* **syracuse** - odd-only (Syracuse) compression: halving-run lengths k and
+  the geometric-mean multiplicative drift per odd step (heuristic value 3/4;
+  drift < 1 is what makes trajectories collapse).
+
+### Development
+
+```sh
+python3 -m unittest discover tests     # 27 tests
+python3 tests/spot_check_csv.py        # engine vs legacy CSV ground truth
+```
+
+The engine is validated three ways: a naive reference implementation on
+1..300 (all fields incl. glide and peak index), known values (27 -> 111
+steps, peak 9,232), and spot-checks against the independently produced
+233M-row legacy CSV.
+
+### Performance
+
+The engine uses a tail cache that composes statistics across shared
+trajectory tails: ~195,000 starting numbers/second for sequential scans on
+this machine (Python 3.14), about 150x the original prototype. Scanning
+1..10^8 takes roughly 10 minutes; Ctrl+C commits and saves the resume point.
+
+### Ideas for future work
+
+* Parallel scanning (multiple workers feeding one WAL database).
+* Rolling statistics dashboard over a long-running scan.
+* Deeper "hardest number" search: delay records by digit length.
+* Optional full-trajectory streaming export (parquet/arrow).

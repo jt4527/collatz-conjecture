@@ -1,0 +1,435 @@
+"""Command-line interface for collatzlab.
+
+Run ``python3 -m collatzlab --help`` (or ``collatzlab`` via the launcher
+script) for the full command list.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import math
+import os
+import sys
+import time
+
+from . import __version__
+from . import stats as statsmod
+from .engine import CollatzEngine, walk
+from .runner import run_range
+from .storage import get_meta, open_db, open_db_read, set_meta
+
+DEFAULT_DB = "collatz_lab.db"
+DEFAULT_REPORT = os.path.join("reports", "collatz_report.md")
+DEFAULT_CHARTS = os.path.join("reports", "charts")
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 1
+    return args.func(args) or 0
+
+
+def _add_run_args(sp):
+    sp.add_argument("--db", default=DEFAULT_DB, help="SQLite database path")
+    sp.add_argument("--log-trajectories", action="store_true",
+                    help="also log every value visited (the visits table)")
+    sp.add_argument("--max-steps", type=int, default=None,
+                    help="safety guard: log as unresolved if a trajectory "
+                         "exceeds this many steps without reaching 1")
+    sp.add_argument("--batch-size", type=int, default=100_000,
+                    help="rows per committed batch")
+    sp.add_argument("--cache-bound", type=int, default=1 << 22,
+                    help="tail cache size (values)")
+    sp.add_argument("--quiet", action="store_true", help="suppress progress")
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="collatzlab",
+        description="Run the Collatz (3n+1) conjecture, log every number "
+                    "run, and generate statistics about it.")
+    p.add_argument("--version", action="version",
+                   version=f"collatzlab {__version__}")
+    sub = p.add_subparsers(dest="command")
+
+    r = sub.add_parser("run", help="run Collatz for every start in [--start, --end]")
+    r.add_argument("--start", type=int, default=1, help="first starting number")
+    r.add_argument("--end", type=int, required=True, help="last starting number")
+    _add_run_args(r)
+    r.set_defaults(func=cmd_run)
+
+    rs = sub.add_parser("resume", help="continue a previous scan from its saved state")
+    rs.add_argument("--end", type=int, required=True, help="last starting number")
+    _add_run_args(rs)
+    rs.set_defaults(func=cmd_resume)
+
+    st = sub.add_parser("status", help="show what is logged in the database")
+    st.add_argument("--db", default=DEFAULT_DB)
+    st.set_defaults(func=cmd_status)
+
+    tr = sub.add_parser("trajectory", help="show the hailstone sequence of one number")
+    tr.add_argument("n", type=int, help="starting number")
+    tr.add_argument("--full", action="store_true", help="print every step")
+    tr.add_argument("--max-steps", type=int, default=None)
+    tr.add_argument("--db", default=DEFAULT_DB,
+                    help="optional db to cross-check the logged row")
+    tr.set_defaults(func=cmd_trajectory)
+
+    sa = sub.add_parser("stats", help="compute and print statistics")
+    sa.add_argument("--db", default=DEFAULT_DB)
+    sa.add_argument("--sections", default="all",
+                    help="comma list: overview,records,distribution,parity,"
+                         "residue,benford,regression,terras,syracuse or 'all'")
+    sa.add_argument("--sample", type=int, default=20_000,
+                    help="sample size for trajectory-based sections")
+    sa.add_argument("--seed", type=int, default=42)
+    sa.set_defaults(func=cmd_stats)
+
+    rc = sub.add_parser("records", help="show the champion (record-setting) numbers")
+    rc.add_argument("--db", default=DEFAULT_DB)
+    rc.add_argument("--top", type=int, default=25)
+    rc.set_defaults(func=cmd_records)
+
+    rp = sub.add_parser("report", help="write a full markdown report (+ charts)")
+    rp.add_argument("--db", default=DEFAULT_DB)
+    rp.add_argument("--output", default=DEFAULT_REPORT, help="markdown output path")
+    rp.add_argument("--charts-dir", default=DEFAULT_CHARTS)
+    rp.add_argument("--no-charts", action="store_true")
+    rp.add_argument("--sections", default="all")
+    rp.add_argument("--sample", type=int, default=20_000)
+    rp.add_argument("--seed", type=int, default=42)
+    rp.set_defaults(func=cmd_report)
+
+    im = sub.add_parser("import-csv",
+                        help="import a legacy collatz_data.csv into the database")
+    im.add_argument("csv_path", help="path to the CSV file")
+    im.add_argument("--db", default=DEFAULT_DB)
+    im.add_argument("--limit", type=int, default=None,
+                    help="stop after this many data rows")
+    im.add_argument("--batch-size", type=int, default=200_000)
+    im.set_defaults(func=cmd_import_csv)
+
+    ex = sub.add_parser("export-csv", help="export the sequences log to CSV")
+    ex.add_argument("csv_path", help="destination CSV path")
+    ex.add_argument("--db", default=DEFAULT_DB)
+    ex.add_argument("--start", type=int, default=None)
+    ex.add_argument("--end", type=int, default=None)
+    ex.set_defaults(func=cmd_export_csv)
+
+    be = sub.add_parser("bench", help="benchmark the engine (no logging)")
+    be.add_argument("--start", type=int, default=1)
+    be.add_argument("--end", type=int, default=1_000_000)
+    be.add_argument("--cache-bound", type=int, default=1 << 22)
+    be.set_defaults(func=cmd_bench)
+    return p
+def cmd_run(args) -> int:
+    conn = open_db(args.db)
+    summary = run_range(
+        conn, args.start, args.end,
+        log_trajectories=args.log_trajectories,
+        batch_size=args.batch_size,
+        max_steps=args.max_steps,
+        cache_bound=args.cache_bound,
+        progress=not args.quiet,
+    )
+    set_meta(conn, "last_run_end", args.end)
+    conn.commit()
+    _print_run_summary(summary, args.db)
+    return 0
+
+
+def cmd_resume(args) -> int:
+    conn = open_db(args.db)
+    nxt = int(get_meta(conn, "next_number", "1") or 1)
+    if nxt > args.end:
+        print(f"nothing to do: state is at {nxt:,}, end is {args.end:,}")
+        return 0
+    print(f"resuming at {nxt:,}")
+    summary = run_range(
+        conn, nxt, args.end,
+        log_trajectories=args.log_trajectories,
+        batch_size=args.batch_size,
+        max_steps=args.max_steps,
+        cache_bound=args.cache_bound,
+        progress=not args.quiet,
+    )
+    _print_run_summary(summary, args.db)
+    return 0
+
+
+def _print_run_summary(summary, db_path):
+    print(f"\nrun complete: {summary['processed']:,} numbers in "
+          f"{summary['elapsed']:.1f}s ({summary['rate']:,.0f}/s)")
+    if summary["guard_exceeded"]:
+        print(f"WARNING: {summary['guard_exceeded']:,} trajectories hit the "
+              f"step guard - possible counterexamples! See status output.")
+    if summary["interrupted"]:
+        print(f"stopped early; next number: {summary['next_number']:,} "
+              f"(use 'collatzlab resume --end ...')")
+    print(f"database: {db_path}")
+
+
+def _require_db(path):
+    """Open an existing database read-only, or print an error and return None."""
+    if not os.path.exists(path):
+        print(f"error: no database at {path} - run 'collatzlab run' first",
+              file=sys.stderr)
+        return None
+    return open_db_read(path)
+
+
+def cmd_status(args) -> int:
+    if not os.path.exists(args.db):
+        print(f"no database at {args.db} yet - run 'collatzlab run' first")
+        return 0
+    conn = open_db_read(args.db)
+    # All of these are O(log n) / index-only even on billion-row tables:
+    # rowid MIN/MAX for the range and count (rows are written contiguously),
+    # and the partial idx_guard index for counterexample lookups.
+    row = conn.execute(
+        "SELECT MIN(start) AS lo, MAX(start) AS hi FROM sequences"
+    ).fetchone()
+    guard_hits = conn.execute(
+        "SELECT COUNT(*) FROM sequences WHERE status != 'resolved'"
+    ).fetchone()[0]
+    visits = conn.execute("SELECT COUNT(*) FROM visits").fetchone()[0]
+    nxt = get_meta(conn, "next_number", "-")
+    size = os.path.getsize(args.db)
+    size_str = (f"{size / 1e6:,.1f} MB" if size < 1e9 else f"{size / 1e9:,.2f} GB")
+    n = (row["hi"] - row["lo"] + 1) if row["hi"] is not None else 0
+    print(f"database          : {args.db} ({size_str} on disk)")
+    print(f"sequences logged  : {n:,}")
+    print(f"start range       : {row['lo']:,} - {row['hi']:,}")
+    print(f"visits logged     : {visits:,}")
+    print(f"resume point      : {nxt}")
+    print(f"guard-exceeded    : {guard_hits:,}")
+    return 0
+def cmd_trajectory(args) -> int:
+    engine = CollatzEngine(max_steps=args.max_steps)
+    res = engine.compute(args.n)
+    vals = list(walk(args.n, max_steps=args.max_steps))
+    peak = max(vals)
+    width = len(str(peak))
+    log_peak = max(1.0, math.log10(peak + 1))
+    print(f"Collatz trajectory for n = {args.n:,}")
+    print(f"  total steps : {res.steps:,}   peak: {res.peak:,} "
+          f"(step {res.peak_index})")
+    print(f"  odd / even  : {res.odd_steps} / {res.even_steps}"
+          f"   glide: {res.glide}"
+          f"{'' if res.resolved else '   [UNRESOLVED - guard exceeded]'}")
+    print()
+    print(f"  {'step':>6}  {'value':>{width}}  trail")
+
+    def show(i):
+        v = vals[i]
+        bar = "#" * int(40 * math.log10(v + 1) / log_peak)
+        print(f"  {i:6d}  {v:{width},}  {bar}")
+
+    if args.full or len(vals) <= 60:
+        for i in range(len(vals)):
+            show(i)
+    else:
+        for i in range(40):
+            show(i)
+        print(f"  {'...':>6}  ({len(vals) - 50} more steps)")
+        for i in range(len(vals) - 10, len(vals)):
+            show(i)
+
+    row = None
+    if os.path.exists(args.db):
+        conn = open_db_read(args.db)
+        row = conn.execute("SELECT * FROM sequences WHERE start = ?",
+                           (args.n,)).fetchone()
+        conn.close()
+    if row is not None:
+        print(f"\n  logged row: steps={row['steps']} peak={row['peak']:,} "
+              f"odd={row['odd_steps']} even={row['even_steps']} "
+              f"glide={row['glide']} status={row['status']}")
+    return 0
+
+
+def _collect_sections(conn, sections_arg, sample, seed):
+    """Run the requested analyses; returns list of result dicts."""
+    names = (list(statsmod.SECTIONS) + list(statsmod.SAMPLED_SECTIONS)
+             if sections_arg == "all"
+             else [s.strip() for s in sections_arg.split(",") if s.strip()])
+    results = []
+    engine = None
+    starts = None
+    for name in names:
+        if name in statsmod.SECTIONS:
+            results.append(statsmod.SECTIONS[name](conn))
+        elif name in statsmod.SAMPLED_SECTIONS:
+            if engine is None:
+                engine = CollatzEngine()
+                starts = statsmod.sample_starts(conn, sample, seed)
+            if name == "terras":
+                results.append(statsmod.terras_profile(engine, starts))
+            else:
+                results.append(statsmod.syracuse_drift(engine, starts))
+        else:
+            print(f"warning: unknown section '{name}' skipped", file=sys.stderr)
+    return results
+
+
+def cmd_stats(args) -> int:
+    conn = _require_db(args.db)
+    if conn is None:
+        return 1
+    results = _collect_sections(conn, args.sections, args.sample, args.seed)
+    for r in results:
+        print(f"\n{'=' * 70}\n{r['title']}\n{'=' * 70}")
+        print(r["markdown"])
+    return 0
+
+
+def cmd_records(args) -> int:
+    conn = _require_db(args.db)
+    if conn is None:
+        return 1
+    r = statsmod.record_setters(conn, top=args.top)
+    print(r["markdown"])
+    return 0
+def cmd_report(args) -> int:
+    conn = _require_db(args.db)
+    if conn is None:
+        return 1
+    print("computing statistics...", file=sys.stderr)
+    results = _collect_sections(conn, args.sections, args.sample, args.seed)
+    chart_paths = []
+    real_paths = []
+    if not args.no_charts:
+        try:
+            from . import charts
+            print("rendering charts...", file=sys.stderr)
+            real_paths = charts.generate_all(conn, results, args.charts_dir)
+            # embed paths relative to the report's directory for portability
+            rel_dir = os.path.relpath(args.charts_dir,
+                                      os.path.dirname(os.path.abspath(args.output))
+                                      or ".")
+            chart_paths = [os.path.join(rel_dir, os.path.basename(p))
+                           for p in real_paths]
+        except Exception as exc:
+            print(f"charts skipped: {exc}", file=sys.stderr)
+    from . import report as reportmod
+    out_dir = os.path.dirname(os.path.abspath(args.output))
+    os.makedirs(out_dir, exist_ok=True)
+    path = reportmod.write_report(args.output, results, args.db, chart_paths)
+    print(f"report written to {path}")
+    for p in (real_paths if not args.no_charts else []):
+        print(f"chart written to {p}")
+    return 0
+
+
+def cmd_import_csv(args) -> int:
+    """Import the legacy collatz_data.csv (start_number,total_steps,...).
+
+    Fills in rows that are not already in the database; existing rows are
+    kept (they may carry extra fields the CSV lacks)."""
+    if not os.path.exists(args.csv_path):
+        print(f"error: no such file: {args.csv_path}", file=sys.stderr)
+        return 1
+    conn = open_db(args.db)
+    t0 = time.time()
+    rows = []
+    done = 0
+    header_skipped = False
+
+    def flush():
+        nonlocal rows, done
+        if not rows:
+            return
+        # INSERT OR IGNORE: rows already computed locally (which carry extra
+        # fields the legacy CSV lacks) are preserved; the import fills gaps.
+        conn.executemany(
+            "INSERT OR IGNORE INTO sequences"
+            "(start, steps, peak, peak_index, odd_steps, even_steps, glide, status)"
+            " VALUES (?, ?, ?, NULL, ?, ?, NULL, 'resolved')", rows)
+        conn.commit()
+        done += len(rows)
+        rows = []
+        elapsed = time.time() - t0
+        rate = done / elapsed if elapsed else 0
+        print(f"\r  imported {done:,} rows ({rate:,.0f} rows/s)", end="",
+              flush=True)
+
+    with open(args.csv_path, newline="") as fh:
+        reader = csv.reader(fh)
+        for fields in reader:
+            if not fields:
+                continue
+            if not header_skipped:
+                header_skipped = True
+                if fields[0].strip().lower().startswith("start"):
+                    continue
+            if args.limit is not None and done + len(rows) >= args.limit:
+                break
+            # legacy schemas: 3 columns (start, steps, peak) or 5 columns
+            start = int(fields[0])
+            steps = int(fields[1])
+            peak = int(fields[2])
+            odd = int(fields[3]) if len(fields) > 3 and fields[3] != "" else None
+            even = int(fields[4]) if len(fields) > 4 and fields[4] != "" else None
+            rows.append((start, steps, peak, odd, even))
+            if len(rows) >= args.batch_size:
+                flush()
+    flush()
+    if done:
+        hi = conn.execute("SELECT MAX(start) FROM sequences").fetchone()[0]
+        nxt = int(get_meta(conn, "next_number", "1") or 1)
+        if hi is not None and nxt <= hi:
+            set_meta(conn, "next_number", hi + 1)
+        conn.commit()
+    print(f"\ndone: {done:,} rows imported in {time.time() - t0:.1f}s "
+          f"-> {args.db}")
+    return 0
+
+
+def cmd_export_csv(args) -> int:
+    conn = _require_db(args.db)
+    if conn is None:
+        return 1
+    sql = ("SELECT start, steps, peak, odd_steps, even_steps, glide, status"
+           " FROM sequences")
+    conds, params = [], []
+    if args.start is not None:
+        conds.append("start >= ?")
+        params.append(args.start)
+    if args.end is not None:
+        conds.append("start <= ?")
+        params.append(args.end)
+    if conds:
+        sql += " WHERE " + " AND ".join(conds)
+    sql += " ORDER BY start"
+    cur = conn.execute(sql, params)
+    written = 0
+    with open(args.csv_path, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["start_number", "total_steps", "peak_value",
+                    "odd_steps", "even_steps", "glide", "status"])
+        while True:
+            batch = cur.fetchmany(100_000)
+            if not batch:
+                break
+            w.writerows(batch)
+            written += len(batch)
+    print(f"exported {written:,} rows to {args.csv_path}")
+    return 0
+
+
+def cmd_bench(args) -> int:
+    engine = CollatzEngine(cache_bound=args.cache_bound)
+    t0 = time.time()
+    n = args.start
+    steps_total = 0
+    while n <= args.end:
+        steps_total += engine.compute(n).steps
+        n += 1
+    elapsed = time.time() - t0
+    count = args.end - args.start + 1
+    print(f"computed {count:,} trajectories in {elapsed:.2f}s "
+          f"({count / elapsed:,.0f} numbers/s, "
+          f"cache hits {engine.cache_hits:,})")
+    print(f"checksum of total steps: {steps_total:,}")
+    return 0

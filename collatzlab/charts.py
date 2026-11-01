@@ -1,0 +1,185 @@
+"""Chart generation via matplotlib (optional dependency).
+
+All charts are written as PNG files with the same dark style as the original
+prototype scripts. If matplotlib is unavailable, callers get
+:class:`ChartsUnavailable` and can fall back to the text report.
+"""
+from __future__ import annotations
+
+import os
+from typing import Dict, List
+
+
+class ChartsUnavailable(RuntimeError):
+    pass
+
+
+def _plt():
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        from matplotlib import pyplot as plt
+        return plt
+    except ImportError as exc:  # pragma: no cover
+        raise ChartsUnavailable(f"matplotlib not available: {exc}")
+
+
+def generate_all(conn, results: List[Dict], outdir: str) -> List[str]:
+    """Render every chart possible from the analysis results. Returns paths."""
+    plt = _plt()
+    os.makedirs(outdir, exist_ok=True)
+    data = {r["name"]: r.get("data", {}) for r in results}
+    plt.style.use("dark_background")
+    written: List[str] = []
+    for fn in (_histogram, _champions, _peak_ratio, _benford, _residue,
+               _terras, _syracuse, _scatter):
+        try:
+            path = fn(plt, conn, data, outdir)
+        except Exception:
+            continue
+        if path:
+            written.append(path)
+    return written
+
+
+def _save(plt, fig, outdir: str, name: str) -> str:
+    path = os.path.join(outdir, name)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
+def _histogram(plt, conn, data, outdir):
+    d = data.get("distribution", {})
+    if not d.get("hist_counts"):
+        return None
+    fig, ax = plt.subplots(figsize=(10, 5))
+    ax.bar(d["hist_centers"], d["hist_counts"],
+           width=d["hist_width"] * 0.92, color="cyan", alpha=0.8)
+    ax.set_title("Distribution of total stopping times", fontsize=14)
+    ax.set_xlabel("total steps to reach 1")
+    ax.set_ylabel("number of starting values")
+    return _save(plt, fig, outdir, "histogram_stopping_time.png")
+
+
+def _champions(plt, conn, data, outdir):
+    d = data.get("records", {})
+    champs = d.get("stopping_time", [])
+    if not champs:
+        return None
+    xs = [c[0] for c in champs]
+    ys = [c[1] for c in champs]
+    fig, ax = plt.subplots(figsize=(10, 5))
+    ax.plot(xs, ys, marker="o", color="gold", linewidth=1.5, markersize=5)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_title("Stopping-time champions (record setters)", fontsize=14)
+    ax.set_xlabel("starting number n")
+    ax.set_ylabel("total steps (new record)")
+    return _save(plt, fig, outdir, "champions_stopping_time.png")
+
+
+def _peak_ratio(plt, conn, data, outdir):
+    d = data.get("distribution", {})
+    if not d.get("ratio_counts"):
+        return None
+    labels = [f"{e / 10:.1f}" for e in d["ratio_edges"]]
+    fig, ax = plt.subplots(figsize=(10, 5))
+    ax.bar(labels, d["ratio_counts"], color="magenta", alpha=0.8)
+    ax.set_title("Peak excursion ratio (peak / start)", fontsize=14)
+    ax.set_xlabel("ratio (tenths; last bin is 6.0x+)")
+    ax.set_ylabel("number of starting values")
+    return _save(plt, fig, outdir, "peak_ratio.png")
+
+
+def _benford(plt, conn, data, outdir):
+    d = data.get("benford", {})
+    if not d.get("observed"):
+        return None
+    digits = list(range(1, 10))
+    fig, ax = plt.subplots(figsize=(9, 5))
+    ax.bar(digits, [o * 100 for o in d["observed"]],
+           color="cyan", alpha=0.7, label="observed peaks")
+    ax.plot(digits, [e * 100 for e in d["expected"]], color="gold",
+            marker="o", linestyle="dashed", linewidth=2,
+            label="Benford's law")
+    ax.set_title("Leading digits of peak values vs Benford's law", fontsize=14)
+    ax.set_xlabel("leading digit")
+    ax.set_ylabel("frequency (%)")
+    ax.set_xticks(digits)
+    ax.legend()
+    return _save(plt, fig, outdir, "benford_peaks.png")
+def _residue(plt, conn, data, outdir):
+    d = data.get("residue", {})
+    moduli = d.get("moduli", [])
+    if not moduli:
+        return None
+    pick = None
+    for entry in moduli:
+        if entry["modulus"] in (64, 16, 256, 8, 4):
+            pick = entry
+            if entry["modulus"] == 64:
+                break
+    if pick is None:
+        return None
+    residues = [c[0] for c in pick["classes"]]
+    means = [c[2] for c in pick["classes"]]
+    fig, ax = plt.subplots(figsize=(10, 5))
+    ax.bar([str(r) for r in residues], means, color="lime", alpha=0.8)
+    ax.set_title(f"Mean stopping time by residue class n mod {pick['modulus']}",
+                 fontsize=14)
+    ax.set_xlabel(f"n mod {pick['modulus']}")
+    ax.set_ylabel("mean total steps")
+    return _save(plt, fig, outdir, f"residue_mod{pick['modulus']}.png")
+
+
+def _terras(plt, conn, data, outdir):
+    d = data.get("terras", {})
+    fr = d.get("fractions", [])
+    if not fr:
+        return None
+    ks = list(range(1, len(fr) + 1))
+    fig, ax = plt.subplots(figsize=(10, 5))
+    ax.plot(ks, fr, color="orange", linewidth=2)
+    ax.set_title("Terras profile: fraction not yet dropped below start",
+                 fontsize=14)
+    ax.set_xlabel("step k")
+    ax.set_ylabel("fraction with glide > k")
+    return _save(plt, fig, outdir, "terras_profile.png")
+
+
+def _syracuse(plt, conn, data, outdir):
+    d = data.get("syracuse", {})
+    kc = d.get("k_counts", {})
+    if not kc:
+        return None
+    ks = sorted(int(k) for k in kc)
+    fig, ax = plt.subplots(figsize=(9, 5))
+    ax.bar([str(k) for k in ks],
+           [kc[str(k)] if str(k) in kc else kc[k] for k in ks],
+           color="salmon", alpha=0.85)
+    ax.set_title("Syracuse compression: halving-run length after each 3n+1",
+                 fontsize=14)
+    ax.set_xlabel("k (times divided by 2)")
+    ax.set_ylabel("count")
+    return _save(plt, fig, outdir, "syracuse_k.png")
+
+
+def _scatter(plt, conn, data, outdir):
+    d = data.get("overview", {})
+    if not d.get("n"):
+        return None
+    q = max(1, int(4096 * min(1.0, 5000 / d["n"])))
+    rows = conn.execute(
+        f"SELECT start, steps FROM sequences WHERE status='resolved'"
+        f" AND (start * 2654435761) % 4096 < {q} LIMIT 5000"
+    ).fetchall()
+    if not rows:
+        return None
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.scatter([r["start"] for r in rows], [r["steps"] for r in rows],
+               s=4, alpha=0.35, color="white")
+    ax.set_xscale("log")
+    ax.set_title("Stopping time vs starting number (sample)", fontsize=14)
+    ax.set_xlabel("starting number n (log scale)")
+    ax.set_ylabel("total steps to reach 1")
+    return _save(plt, fig, outdir, "scatter_steps_vs_n.png")
