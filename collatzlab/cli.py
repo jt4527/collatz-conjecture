@@ -170,6 +170,28 @@ def build_parser():
     sv.add_argument("--charts-dir", default=DEFAULT_CHARTS,
                     help="directory of report charts to display")
     sv.set_defaults(func=cmd_serve)
+
+    pl = sub.add_parser("plan", help="plan a distributed scan (per-machine ranges)")
+    pl.add_argument("--start", type=int, required=True)
+    pl.add_argument("--end", type=int, required=True)
+    pl.add_argument("--machines", type=int, required=True,
+                    help="how many machines/shards to split across")
+    pl.add_argument("--machine", type=int, default=None,
+                    help="print only this machine's command (1-based)")
+    pl.add_argument("--workers", type=int, default=4,
+                    help="workers per machine in the printed commands")
+    pl.set_defaults(func=cmd_plan)
+
+    mg = sub.add_parser("merge", help="merge shard databases into a master")
+    mg.add_argument("shards", nargs="+", help="shard database files")
+    mg.add_argument("--into", required=True, help="master database path")
+    mg.add_argument("--include-visits", action="store_true",
+                    help="also merge full trajectory (visits) logs")
+    mg.set_defaults(func=cmd_merge)
+
+    gp = sub.add_parser("gaps", help="list unlogged ranges (holes to re-scan)")
+    gp.add_argument("--db", default=DEFAULT_DB)
+    gp.set_defaults(func=cmd_gaps)
     return p
 def _run_scan(args, start: int) -> int:
     conn = open_db(args.db)
@@ -576,3 +598,63 @@ def cmd_serve(args) -> int:
     charts = args.charts_dir if os.path.isdir(args.charts_dir) else None
     webmod.serve(args.db, host=args.host, port=args.port, charts_dir=charts)
     return 0
+
+
+def cmd_plan(args) -> int:
+    from .distributed import plan_ranges
+    ranges = plan_ranges(args.start, args.end, args.machines)
+    total = args.end - args.start + 1
+    print(f"distributed scan plan: {args.start:,} - {args.end:,} "
+          f"({total:,} numbers in {len(ranges)} shards)\n")
+    for i, (lo, hi) in enumerate(ranges, 1):
+        if args.machine is not None and i != args.machine:
+            continue
+        print(f"shard {i}/{len(ranges)}: {lo:,} - {hi:,} ({hi - lo + 1:,} numbers)")
+        print(f"    collatzlab run --db collatz_shard_{i}.db "
+              f"--start {lo} --end {hi} --workers {args.workers}")
+    if args.machine is None:
+        names = " ".join(f"collatz_shard_{i}.db"
+                         for i in range(1, len(ranges) + 1))
+        print("\nwhen every shard is finished, gather them on one machine:")
+        print(f"    collatzlab merge --into collatz_lab.db {names}")
+        print("    collatzlab gaps --db collatz_lab.db    # verify coverage")
+    return 0
+
+
+def cmd_merge(args) -> int:
+    from .distributed import merge_shards
+    print(f"merging {len(args.shards)} shard(s) into {args.into} ...")
+    report = merge_shards(args.into, args.shards,
+                          include_visits=args.include_visits)
+    total_new = 0
+    for s in report["shards"]:
+        total_new += s["inserted"]
+        extra = (f", {s['visits_inserted']:,} visits" if report["visits"]
+                 else "")
+        print(f"  {os.path.basename(s['path'])}: {s['rows']:,} rows -> "
+              f"{s['inserted']:,} new, {s['skipped']:,} already present{extra}")
+    c = report["checksum"]
+    print(f"\nmaster rows: {c['count']:,} ({total_new:,} added by this merge)")
+    print(f"checksum: count={c['count']:,} sum_steps={c['sum_steps']:,} "
+          f"peak_mod1={c['peak_mod1']:,}")
+    print("verify coverage with: collatzlab gaps --db " + args.into)
+    return 0
+
+
+def cmd_gaps(args) -> int:
+    from .distributed import find_gaps
+    conn = _require_db(args.db)
+    if conn is None:
+        return 1
+    lo, hi = start_bounds(conn)
+    if lo is None:
+        print("database is empty - nothing logged yet")
+        return 0
+    gaps = find_gaps(conn)
+    if not gaps:
+        print(f"coverage complete: {lo:,} - {hi:,} (no gaps)")
+        return 0
+    print(f"coverage: {lo:,} - {hi:,} with {len(gaps)} gap(s):")
+    for glo, ghi in gaps:
+        print(f"  {glo:,} - {ghi:,}  ({ghi - glo + 1:,} numbers missing)")
+    return 1

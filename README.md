@@ -206,8 +206,6 @@ All four ideas previously listed here are now implemented:
 
 Ideas for what could come next:
 
-* Distributed scanning across multiple machines (chunk protocol already
-  matches: ranges + per-chunk commit).
 * Exponent/predictor experiments: fitting glide distributions per residue
   class, or testing Terras-style decay rates against theoretical bounds.
 * GPU acceleration via OpenCL: the machine's AMD Polaris card is capable
@@ -216,4 +214,30 @@ Ideas for what could come next:
   import path since the SQLite writer is the end-to-end bottleneck.
 
 Shipped since: the **browser visualisation** is done - see "The web UI"
-above (`collatzlab serve`).
+above (`collatzlab serve`), and **distributed scanning** is done - see
+below.
+
+### Distributed scanning
+
+Any machine can compute a shard (an ordinary collatzlab database covering
+one range), and the coordinator folds them together:
+
+```sh
+# 1. plan the campaign (prints per-machine commands)
+collatzlab plan --start 1000000001 --end 1500000000 --machines 4
+
+# 2. on each machine (resumable, parallel per machine):
+collatzlab run --db collatz_shard_1.db --start 1000000001 --end 1125000000 --workers 4
+
+# 3. gather the shards on one machine and merge (exact, idempotent):
+collatzlab merge --into collatz_lab.db collatz_shard_*.db
+
+# 4. verify nothing is missing (exit code 1 if gaps remain):
+collatzlab gaps --db collatz_lab.db
+```
+
+`merge` reports per-shard accounting (new vs already-present rows), keeps
+the master's rows on conflicts, and prints the master's checksum;
+`--include-visits` also merges full trajectory logs. Shards must be in the
+compact schema (`collatzlab compact` upgrades old ones). The merged result
+is verified identical to a serial run by checksum.
