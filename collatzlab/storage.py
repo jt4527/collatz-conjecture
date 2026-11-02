@@ -121,6 +121,18 @@ def set_meta(conn: sqlite3.Connection, key: str, value) -> None:
     )
 
 
+def start_bounds(conn) -> Tuple[Optional[int], Optional[int]]:
+    """(min start, max start) - each O(log n) via the rowid btree.
+
+    Note: must stay as two separate queries - SQLite's O(1) min/max
+    optimisation only fires for a *single* min/max aggregate per SELECT;
+    combined, it degrades to a full table scan on big databases.
+    """
+    lo = conn.execute("SELECT MIN(start) FROM sequences").fetchone()[0]
+    hi = conn.execute("SELECT MAX(start) FROM sequences").fetchone()[0]
+    return lo, hi
+
+
 def insert_sequences(conn: sqlite3.Connection, rows: Iterable[Tuple]) -> None:
     conn.executemany(SEQUENCE_INSERT, rows)
 

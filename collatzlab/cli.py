@@ -17,7 +17,7 @@ from . import stats as statsmod
 from .engine import CollatzEngine, walk
 from .runner import run_range, run_range_parallel
 from .storage import (compact_sequences, get_meta, open_db, open_db_read,
-                      schema_checksum, set_meta)
+                      schema_checksum, set_meta, start_bounds)
 
 DEFAULT_DB = "collatz_lab.db"
 DEFAULT_REPORT = os.path.join("reports", "collatz_report.md")
@@ -162,6 +162,14 @@ def build_parser():
     ex2.add_argument("--max-steps", type=int, default=None)
     ex2.add_argument("--batch-rows", type=int, default=500_000)
     ex2.set_defaults(func=cmd_export_trajectories)
+
+    sv = sub.add_parser("serve", help="local web UI (dashboard + explorer)")
+    sv.add_argument("--db", default=DEFAULT_DB)
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8172)
+    sv.add_argument("--charts-dir", default=DEFAULT_CHARTS,
+                    help="directory of report charts to display")
+    sv.set_defaults(func=cmd_serve)
     return p
 def _run_scan(args, start: int) -> int:
     conn = open_db(args.db)
@@ -239,9 +247,7 @@ def cmd_status(args) -> int:
     # All of these are O(log n) / index-only even on billion-row tables:
     # rowid MIN/MAX for the range and count (rows are written contiguously),
     # and the partial idx_guard index for counterexample lookups.
-    row = conn.execute(
-        "SELECT MIN(start) AS lo, MAX(start) AS hi FROM sequences"
-    ).fetchone()
+    lo, hi = start_bounds(conn)
     guard_hits = conn.execute(
         "SELECT COUNT(*) FROM sequences WHERE guard_hit IS NOT NULL"
     ).fetchone()[0]
@@ -249,14 +255,16 @@ def cmd_status(args) -> int:
     nxt = get_meta(conn, "next_number", "-")
     size = os.path.getsize(args.db)
     size_str = (f"{size / 1e6:,.1f} MB" if size < 1e9 else f"{size / 1e9:,.2f} GB")
-    n = (row["hi"] - row["lo"] + 1) if row["hi"] is not None else 0
+    n = (hi - lo + 1) if hi is not None else 0
     print(f"database          : {args.db} ({size_str} on disk)")
     print(f"sequences logged  : {n:,}")
-    print(f"start range       : {row['lo']:,} - {row['hi']:,}")
+    print(f"start range       : {lo:,} - {hi:,}")
     print(f"visits logged     : {visits:,}")
     print(f"resume point      : {nxt}")
     print(f"guard-exceeded    : {guard_hits:,}")
     return 0
+
+
 def cmd_trajectory(args) -> int:
     engine = CollatzEngine(max_steps=args.max_steps)
     res = engine.compute(args.n)
@@ -556,4 +564,15 @@ def cmd_export_trajectories(args) -> int:
         max_steps=args.max_steps, batch_rows=args.batch_rows)
     print(f"done: {info['rows']:,} trajectory rows -> {info['path']} "
           f"({info['size'] / 1e6:,.1f} MB)")
+    return 0
+
+
+def cmd_serve(args) -> int:
+    from . import web as webmod
+    conn = _require_db(args.db)
+    if conn is None:
+        return 1
+    conn.close()
+    charts = args.charts_dir if os.path.isdir(args.charts_dir) else None
+    webmod.serve(args.db, host=args.host, port=args.port, charts_dir=charts)
     return 0

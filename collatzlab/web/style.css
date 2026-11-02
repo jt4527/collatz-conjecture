@@ -1,0 +1,65 @@
+:root {
+  --bg: #0e1117; --panel: #161b24; --line: #263042; --text: #dbe4f0;
+  --dim: #7d8ba1; --gold: #f2c14e; --cyan: #4dd6e8; --magenta: #e26ef7;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.5 "JetBrains Mono", "Fira Code", monospace;
+}
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 28px; border-bottom: 1px solid var(--line);
+}
+h1 { margin: 0; font-size: 22px; letter-spacing: 1px; }
+h1 span { color: var(--gold); }
+h2 { font-size: 15px; color: var(--cyan); margin: 18px 0 8px; }
+nav a {
+  color: var(--dim); text-decoration: none; margin-left: 18px;
+  padding: 6px 12px; border-radius: 6px;
+}
+nav a.active, nav a:hover { color: var(--text); background: var(--panel); }
+section { padding: 10px 28px; }
+.cards { display: flex; flex-wrap: wrap; gap: 14px; margin: 14px 0; }
+.cards.small .card { padding: 10px 16px; }
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 20px; min-width: 150px;
+}
+.card .label { color: var(--dim); font-size: 12px; text-transform: uppercase; }
+.card .value { font-size: 22px; color: var(--gold); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.panel {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 6px 20px 18px; margin-bottom: 20px;
+}
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--dim); font-weight: normal; }
+.dim { color: var(--dim); }
+code { background: var(--bg); padding: 1px 6px; border-radius: 4px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.charts img {
+  width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  background: #fff;
+}
+.traj-form { display: flex; align-items: center; gap: 12px; margin: 12px 0 18px; }
+.traj-form input {
+  background: var(--bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px 12px; font: inherit; width: 220px;
+}
+.traj-form button {
+  background: var(--gold); color: #1a1a1a; border: 0; border-radius: 6px;
+  padding: 9px 18px; font: inherit; font-weight: bold; cursor: pointer;
+}
+.traj-form button:hover { filter: brightness(1.1); }
+canvas {
+  width: 100%; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.values { max-height: 300px; overflow-y: auto; margin-top: 8px; }
+.values table { font-size: 12px; }
+details summary { cursor: pointer; color: var(--cyan); margin: 12px 0; }
+footer { padding: 18px 28px; color: var(--dim); font-size: 12px; }

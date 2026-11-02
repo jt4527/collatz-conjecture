@@ -65,7 +65,23 @@ the report degrades gracefully to text).
 | `export-csv FILE` | export the sequences log |
 | `export-trajectories FILE` | stream **full trajectories** (every visited value) to Parquet or gzip CSV in constant memory |
 | `compact` | losslessly compact the database (smaller on disk, verified) |
+| `serve` | **local web UI**: dashboard + interactive trajectory explorer (browser) |
 | `bench` | engine benchmark |
+
+### The web UI
+
+`collatzlab serve` starts a local, dependency-free web application
+(127.0.0.1:8172 by default; `--port`, `--charts-dir` to customise):
+
+* **dashboard** (`/`) - status cards, delay records, champions, chart gallery
+* **trajectory explorer** (`/trajectory?n=N`) - interactive canvas chart of
+  any hailstone sequence, with a live cross-check against the logged row
+* **JSON APIs** (`/api/status`, `/api/overview`, `/api/records`,
+  `/api/delay-records`, `/api/trajectory`, `/api/charts`) for scripting
+
+Expensive aggregates are computed once in the background and cached (the
+API answers `202 {"status": "computing"}` until ready), so the UI stays
+responsive even over billion-row databases. Everything is read-only.
 
 ### What gets logged
 
@@ -190,9 +206,14 @@ All four ideas previously listed here are now implemented:
 
 Ideas for what could come next:
 
-* A browser-based visualisation of trajectories and records (served from
-  the database).
 * Distributed scanning across multiple machines (chunk protocol already
   matches: ranges + per-chunk commit).
 * Exponent/predictor experiments: fitting glide distributions per residue
   class, or testing Terras-style decay rates against theoretical bounds.
+* GPU acceleration via OpenCL: the machine's AMD Polaris card is capable
+  (GPU Collatz runs are a proven technique) but needs an OpenCL setup
+  (rusticl or the legacy AMD stack); best paired with a bulk packed-binary
+  import path since the SQLite writer is the end-to-end bottleneck.
+
+Shipped since: the **browser visualisation** is done - see "The web UI"
+above (`collatzlab serve`).

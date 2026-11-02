@@ -18,6 +18,7 @@ import sqlite3
 from typing import Dict, List
 
 from .engine import CollatzEngine
+from .storage import start_bounds
 
 # Above this row count, some expensive aggregations sample instead of
 # scanning everything (results are then clearly labelled as sampled).
@@ -548,9 +549,7 @@ odd block o -> (3o+1)/2^k shrank the value by a geometric-mean factor of
 
 def sample_starts(conn, count: int = 20_000, seed: int = 42) -> List[int]:
     """Random starting numbers drawn from the logged range."""
-    row = conn.execute("SELECT MIN(start) AS lo, MAX(start) AS hi"
-                       " FROM sequences").fetchone()
-    lo, hi = row["lo"], row["hi"]
+    lo, hi = start_bounds(conn)
     if lo is None:
         lo, hi = 1, 10_000
     lo = max(2, lo)
@@ -570,12 +569,11 @@ def delay_records(conn, per_class: int = 3) -> Dict:
     (tiny) primary-key range; large classes let the steps index drive the
     order so no multi-gigabyte sort is ever needed.
     """
-    bounds = conn.execute(
-        "SELECT MIN(start) AS lo, MAX(start) AS hi FROM sequences").fetchone()
-    if bounds["lo"] is None:
+    bounds_lo, hi_all = start_bounds(conn)
+    if bounds_lo is None:
         return {"name": "delay_records", "title": "Delay records by digit length",
                 "markdown": "_No data logged yet._", "data": {}}
-    lo_all, hi_all = bounds["lo"], bounds["hi"]
+    lo_all = bounds_lo
 
     by_class: Dict[int, list] = {}
     for d in range(len(str(lo_all)), len(str(hi_all)) + 1):

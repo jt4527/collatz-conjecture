@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>collatzlab - trajectory explorer</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>collatz<span>lab</span></h1>
+  <nav>
+    <a href="/">dashboard</a>
+    <a class="active" href="/trajectory">trajectory explorer</a>
+  </nav>
+</header>
+
+<section class="panel">
+  <form id="traj-form" class="traj-form">
+    <label for="traj-n">starting number</label>
+    <input id="traj-n" type="number" min="1" step="1" value="27" required>
+    <button type="submit">explore</button>
+  </form>
+  <div id="traj-stats" class="cards small"></div>
+  <canvas id="traj-canvas" width="1100" height="380"></canvas>
+  <p class="dim" id="traj-note"></p>
+  <details>
+    <summary>values (every number run)</summary>
+    <div id="traj-values" class="values"></div>
+  </details>
+</section>
+
+<footer>collatzlab - read-only view over the logged scan data</footer>
+<script src="/app.js"></script>
+<script>CollatzLab.explorer();</script>
+</body>
+</html>
