@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import random
+import sqlite3
 from typing import Dict, List
 
 from .engine import CollatzEngine
@@ -565,27 +566,50 @@ def delay_records(conn, per_class: int = 3) -> Dict:
 
     For every digit-length class, the starts with the largest total stopping
     time - the classic record table of the Collatz literature (e.g. 27, 97,
-    6171, 77031, ...). Computed with one windowed scan.
+    6171, 77031, ...). Implementation note: small classes scan their
+    (tiny) primary-key range; large classes let the steps index drive the
+    order so no multi-gigabyte sort is ever needed.
     """
-    rows = conn.execute(
-        """
-        SELECT digit_len, rn, start, steps, peak FROM (
-            SELECT length(CAST(start AS TEXT)) AS digit_len, start, steps, peak,
-                   ROW_NUMBER() OVER (PARTITION BY length(CAST(start AS TEXT))
-                                      ORDER BY steps DESC, start ASC) AS rn
-              FROM sequences WHERE guard_hit IS NULL
-        ) WHERE rn <= ? ORDER BY digit_len, rn
-        """,
-        (per_class,),
-    ).fetchall()
-    if not rows:
+    bounds = conn.execute(
+        "SELECT MIN(start) AS lo, MAX(start) AS hi FROM sequences").fetchone()
+    if bounds["lo"] is None:
+        return {"name": "delay_records", "title": "Delay records by digit length",
+                "markdown": "_No data logged yet._", "data": {}}
+    lo_all, hi_all = bounds["lo"], bounds["hi"]
+
+    by_class: Dict[int, list] = {}
+    for d in range(len(str(lo_all)), len(str(hi_all)) + 1):
+        clo = max(10 ** (d - 1), lo_all)
+        chi = min(10 ** d - 1, hi_all)
+        if chi < clo:
+            continue
+        if chi - clo + 1 <= 5_000_000:
+            rows = conn.execute(
+                "SELECT start, steps, peak FROM sequences"
+                " WHERE start BETWEEN ? AND ? AND guard_hit IS NULL"
+                " ORDER BY steps DESC, start ASC LIMIT ?",
+                (clo, chi, per_class)).fetchall()
+        else:
+            try:
+                rows = conn.execute(
+                    "SELECT start, steps, peak FROM sequences"
+                    " INDEXED BY idx_sequences_steps"
+                    " WHERE start BETWEEN ? AND ? AND guard_hit IS NULL"
+                    " ORDER BY steps DESC LIMIT ?",
+                    (clo, chi, per_class * 4)).fetchall()
+            except sqlite3.OperationalError:  # no steps index
+                rows = conn.execute(
+                    "SELECT start, steps, peak FROM sequences"
+                    " WHERE start BETWEEN ? AND ? AND guard_hit IS NULL"
+                    " ORDER BY steps DESC, start ASC LIMIT ?",
+                    (clo, chi, per_class)).fetchall()
+            rows = sorted(rows, key=lambda r: (-r["steps"], r["start"]))[:per_class]
+        if rows:
+            by_class[d] = [(r["start"], r["steps"], r["peak"]) for r in rows]
+
+    if not by_class:
         return {"name": "delay_records", "title": "Delay records by digit length",
                 "markdown": "_No resolved trajectories logged._", "data": {}}
-
-    by_class = {}
-    for r in rows:
-        by_class.setdefault(r["digit_len"], []).append(
-            (r["start"], r["steps"], r["peak"]))
 
     md_parts = []
     for d in sorted(by_class):

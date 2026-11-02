@@ -312,18 +312,25 @@ def _collect_sections(conn, sections_arg, sample, seed):
     engine = None
     starts = None
     for name in names:
-        if name in statsmod.SECTIONS:
-            results.append(statsmod.SECTIONS[name](conn))
-        elif name in statsmod.SAMPLED_SECTIONS:
-            if engine is None:
-                engine = CollatzEngine()
-                starts = statsmod.sample_starts(conn, sample, seed)
-            if name == "terras":
-                results.append(statsmod.terras_profile(engine, starts))
+        try:
+            if name in statsmod.SECTIONS:
+                results.append(statsmod.SECTIONS[name](conn))
+            elif name in statsmod.SAMPLED_SECTIONS:
+                if engine is None:
+                    engine = CollatzEngine()
+                    starts = statsmod.sample_starts(conn, sample, seed)
+                if name == "terras":
+                    results.append(statsmod.terras_profile(engine, starts))
+                else:
+                    results.append(statsmod.syracuse_drift(engine, starts))
             else:
-                results.append(statsmod.syracuse_drift(engine, starts))
-        else:
-            print(f"warning: unknown section '{name}' skipped", file=sys.stderr)
+                print(f"warning: unknown section '{name}' skipped",
+                      file=sys.stderr)
+        except Exception as exc:  # keep the report alive if one section fails
+            print(f"warning: section '{name}' failed: {exc}", file=sys.stderr)
+            results.append({"name": name, "title": f"{name} (failed)",
+                            "markdown": f"_This section failed: {exc}_",
+                            "data": {}})
     return results
 
 

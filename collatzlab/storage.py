@@ -57,13 +57,23 @@ SEQUENCE_INSERT = (
 VISIT_INSERT = "INSERT OR REPLACE INTO visits (start, step, value) VALUES (?, ?, ?)"
 
 
-def open_db(path: str, *, read_only: bool = False) -> sqlite3.Connection:
-    """Open (and initialise, unless read-only) a collatzlab database."""
-    # SQLite temp structures (sorts, GROUP BY spools) must spill to real
-    # disk: /tmp is tmpfs (RAM-backed) on this machine and big aggregations
-    # over hundreds of millions of rows would otherwise OOM the process.
+def _configure_temp_dir(path: str) -> str:
+    """Point SQLite's temp files at the database's directory (real disk).
+
+    SQLite temp structures (sorts, GROUP BY spools) must not land in /tmp:
+    on this machine /tmp is tmpfs (RAM-backed) and big aggregations over
+    hundreds of millions of rows would overflow it ("database or disk is
+    full"). Environment is respected if already set. Returns the directory.
+    """
     tmpdir = os.path.dirname(os.path.abspath(path)) or "."
     os.environ.setdefault("SQLITE_TMPDIR", tmpdir)
+    os.environ.setdefault("TMPDIR", tmpdir)
+    return tmpdir
+
+
+def open_db(path: str, *, read_only: bool = False) -> sqlite3.Connection:
+    """Open (and initialise, unless read-only) a collatzlab database."""
+    tmpdir = _configure_temp_dir(path)
     if read_only:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     else:
@@ -71,6 +81,10 @@ def open_db(path: str, *, read_only: bool = False) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("PRAGMA temp_store=FILE")
+        try:  # deprecated pragma, but honoured by some builds
+            conn.execute(f"PRAGMA temp_store_directory = '{tmpdir}'")
+        except sqlite3.OperationalError:
+            pass
         conn.execute("PRAGMA cache_size=-64000")  # 64 MiB page cache
         conn.executescript(SCHEMA)
         try:
@@ -88,6 +102,7 @@ def open_db_read(path: str) -> sqlite3.Connection:
     and never acquire write locks. All read-only commands (status, stats,
     records, report, trajectory, export-csv) use this.
     """
+    _configure_temp_dir(path)  # read paths sort too - keep spills off /tmp
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
