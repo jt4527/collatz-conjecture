@@ -235,10 +235,11 @@ collatzlab bulk-bench --start 1000000001 --end 1005000000                  # mea
   (5.1x the standard scanner)** - output verified checksum-identical to
   the standard scanner on every backend. The pipeline is now
   import-bound; a GPU makes the SQLite writer the bottleneck again.
-* Enablement: `sudo pacman -S opencl-mesa` (rusticl). Stale ICD
-  registrations (e.g. a leftover `amdocl64.icd` from a removed AUR
-  driver) are auto-filtered at probe time; `RUSTICL_ENABLE=radeonsi`
-  is needed to expose the AMD device.
+* Enablement: `sudo pacman -S opencl-mesa` (rusticl) is all that is
+  needed - stale ICD registrations (e.g. a leftover `amdocl64.icd` from a
+  removed AUR driver, which aborts the loader with an LLVM error) are
+  auto-filtered at probe time. If a device still does not appear, export
+  `RUSTICL_ENABLE=radeonsi` to whitelist the AMD driver explicitly.
 
 To enable the GPU later: install an OpenCL stack (`opencl-mesa`/rusticl or
 AUR `opencl-amd`), then `bulk-scan --backend auto` picks it up.
