@@ -1,6 +1,7 @@
 """Tests for the exponent/predictor experiments."""
 import contextlib
 import io
+import math
 import os
 import sys
 import tempfile
@@ -10,7 +11,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from collatzlab import cli  # noqa: E402
 from collatzlab.engine import CollatzEngine  # noqa: E402
-from collatzlab.experiments import (glide_residue,  # noqa: E402
+from collatzlab.experiments import (_cf_convergents, cycle_nearmiss,  # noqa: E402
+                                    glide_residue,
                                     tail_decomposition,
                                     terras_decay)
 from collatzlab.runner import run_range  # noqa: E402
@@ -93,6 +95,41 @@ class TestExperiments(unittest.TestCase):
             self.assertEqual(vals, sorted(vals, reverse=True))
         self.assertIn("mixture of geometrics", r["markdown"])
         self.assertIn("Excess attribution", r["markdown"])
+
+    def test_cycle_nearmiss(self):
+        engine = CollatzEngine()
+        starts = list(range(3, 1200, 2))
+        r = cycle_nearmiss(engine, starts, max_odd=32, top=5)
+        d = r["data"]
+        self.assertEqual(d["sample"], len(starts))
+        self.assertEqual(d["exact_returns"], 0)   # conjecture holds here
+        # convergents of log2(3): (K, m) = (1,1), (2,1), (3,2), (8,5), ...
+        conv = {(x["K"], x["m"]) for x in d["convergents"]}
+        for pair in ((1, 1), (2, 1), (3, 2), (8, 5)):
+            self.assertIn(pair, conv)
+        for x in d["convergents"]:
+            self.assertGreaterEqual(x["balance"], 0.0)
+            self.assertGreaterEqual(x["count"], 0)
+        # closest returns: sorted, positive gaps, valid depth/size
+        rows = d["closest_returns"]
+        self.assertLessEqual(len(rows), 5)
+        gaps = [g for g, *_ in rows]
+        self.assertEqual(gaps, sorted(gaps))
+        self.assertTrue(all(g > 0 for g in gaps))
+        for g, s, m, km, ratio in rows:
+            self.assertEqual(s % 2, 1)
+            self.assertGreaterEqual(m, 1)
+            self.assertLessEqual(m, 32)
+            self.assertGreater(ratio, 0)
+        self.assertIn("Closest approaches", r["markdown"])
+        self.assertIn("convergents of log2(3)", r["markdown"])
+
+    def test_cf_convergents_math(self):
+        # convergents of log2(3) computed in-module must reproduce the
+        # classical (K, m) pairs used in cycle-length bounds
+        convs = _cf_convergents(math.log(3.0) / math.log(2.0), 64)
+        self.assertEqual(convs[:5], [(1, 1), (2, 1), (3, 2), (8, 5), (19, 12)])
+        self.assertIn((65, 41), convs)
 
     def test_model_is_exact_and_deterministic(self):
         engine = CollatzEngine()

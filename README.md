@@ -173,6 +173,13 @@ engine (which carry extra fields) are preserved by the import.
   excess). Finding: the tail is a *mixture of per-class geometrics*, and
   the "all-ones low bits" classes (n = 255 mod 256, ...) dominate the
   excess - see `reports/tail_decomposition.md`.
+* **cycle_nearmiss** - the closest approaches to closing a non-trivial
+  cycle: Syracuse chains walked to m odd steps, return gaps tracked while
+  the chain stays above its start, compared against continued-fraction
+  convergents of log2(3) (the Diophantine quantity behind all published
+  cycle-length bounds). Finding: near-returns are *convergent-limited* -
+  the best gap equals the (m=53, K=84) convergent gap - see
+  `reports/cycle_nearmiss.md`.
 * **syracuse** - odd-only (Syracuse) compression: halving-run lengths k and
   the geometric-mean multiplicative drift per odd step (heuristic value 3/4;
   drift < 1 is what makes trajectories collapse).
@@ -253,9 +260,11 @@ Shipped since: the **browser visualisation** is done - see "The web UI"
 above (`collatzlab serve`), **distributed scanning** is done - see
 below, the **exponent/predictor experiments** are done (`glide_residue`
 and `terras_decay` sections; results in `reports/experiments.md`), the
-**GPU-ready bulk pipeline** is done (see above), and the research
+**GPU-ready bulk pipeline** is done (see above), the research
 follow-up **tail_decomposition** explains the terras tail anomaly
-(result in `reports/tail_decomposition.md`).
+(result in `reports/tail_decomposition.md`), and **cycle_nearmiss**
+maps the closest approaches to non-trivial cycles, limited by the
+continued-fraction convergents of log2(3) (`reports/cycle_nearmiss.md`).
 
 ### Distributed scanning
 

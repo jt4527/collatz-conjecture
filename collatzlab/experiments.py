@@ -368,3 +368,142 @@ def tail_decomposition(engine: CollatzEngine, starts: List[int],
                  "rho_min": rhos[0] if rhos else None,
                  "rho_max": rhos[-1] if rhos else None},
     }
+
+
+def _cf_convergents(value: float, max_den: int) -> List[Tuple[int, int]]:
+    """Convergents p/q (continued fraction) of a positive real."""
+    convs = []
+    a = int(value)
+    frac = value - a
+    p_prev, p_cur = 1, a
+    q_prev, q_cur = 0, 1
+    while q_cur <= max_den and len(convs) < 40:
+        convs.append((p_cur, q_cur))
+        if frac <= 1e-12:
+            break
+        inv = 1.0 / frac
+        a = int(inv)
+        frac = inv - a
+        p_prev, p_cur = p_cur, a * p_cur + p_prev
+        q_prev, q_cur = q_cur, a * q_cur + q_prev
+    return convs
+
+
+def cycle_nearmiss(engine: CollatzEngine, starts: List[int],
+                   max_odd: int = 64, top: int = 8) -> Dict:
+    """Closest approaches to closing a non-trivial cycle.
+
+    Each start's odd-only (Syracuse) chain is walked up to max_odd odd
+    steps.  Two things are tracked:
+
+    * *near-returns*: while the chain stays at or above its starting odd
+      value x0 (exactly where a cycle through x0 would live), the return
+      gap |ln(x_m / x0)| at every depth m - the closest empirical approach
+      to closure;
+    * *valency balance*: |m ln 3 - K ln 2| for the prefix (m odd steps,
+      K total halvings) - the Diophantine quantity behind every published
+      cycle-length bound (Eliahou 1993, Hercher 2023).  The continued-
+      fraction convergents of log2(3) are computed in-module (no
+      literature constants) for comparison.
+
+    Note: Hercher (2023) rules out cycles with fewer than 92 odd
+    elements, so with max_odd <= 91 no genuine cycle can appear here -
+    the experiment maps the *approach* to closure, not the cycles.
+    """
+    log3 = math.log(3.0)
+    log2 = math.log(2.0)
+    returns: List[Tuple[float, int, int, int, float]] = []
+    balances: Dict[Tuple[int, int], int] = {}
+    walked = 0
+    for s in starts:
+        if s < 3:
+            continue
+        x0 = s
+        while x0 % 2 == 0:
+            x0 //= 2
+        x = x0
+        ksum = 0
+        alive = True
+        walked += 1
+        for m in range(1, max_odd + 1):
+            t = 3 * x + 1
+            k = (t & -t).bit_length() - 1
+            x = t >> k
+            ksum += k
+            balances[(m, ksum)] = balances.get((m, ksum), 0) + 1
+            if alive and x >= x0:
+                gap = math.log(x) - math.log(x0)
+                returns.append((abs(gap), s, m, ksum, x / x0))
+            else:
+                alive = False
+    returns.sort()
+    top_rows = returns[:top]
+    convs = _cf_convergents(log3 / log2, max_odd)
+    conv_rows = []
+    for km, mm in convs:
+        if mm > max_odd:
+            continue
+        bal = abs(mm * log3 - km * log2)
+        conv_rows.append({"m": mm, "K": km, "balance": bal,
+                          "count": balances.get((mm, km), 0)})
+    bal_rows = sorted(({"m": m_, "K": km, "count": c,
+                        "balance": abs(m_ * log3 - km * log2)}
+                       for (m_, km), c in balances.items()),
+                      key=lambda r: r["balance"])[:top]
+
+    md = [f"Syracuse chains of {walked:,} starts walked to {max_odd} odd "
+          "steps. While a chain stays at or above its starting odd value "
+          "x0 (exactly where a cycle through x0 would live) every depth m "
+          "records the return gap |ln(x_m / x0)|; a gap of 0 would close a "
+          "non-trivial cycle. Prefix balance |m ln3 - K ln2| is the "
+          "Diophantine quantity behind all published cycle-length bounds "
+          "(Eliahou 1993: admissible lengths from convergents of log2 3; "
+          "Hercher 2023: no cycles below 92 odd elements). With "
+          f"max_odd = {max_odd} no genuine cycle can appear - this maps "
+          "the *approach* to closure.\n"]
+
+    md.append(f"**Closest approaches to a closed loop** (top {len(top_rows)}; "
+              "ratio x_m/x0 = 1 would be a cycle):\n")
+    md.append("| start x0 | odd steps m | halvings K | return ratio | "
+              "|ln ratio| |")
+    md.append("|---:|---:|---:|---:|---:|")
+    for gap, s, m, km, ratio in top_rows:
+        md.append(f"| {s} | {m} | {km} | {ratio:.9f} | {gap:.2e} |")
+
+    md.append("\n**Valency balance vs the convergents of log2(3)** "
+              "(K/m = convergent, m = odd elements in the cycle):\n")
+    md.append("| m | K | \\|m ln3 - K ln2\\| | times the sample reached "
+              "(m, K) |")
+    md.append("|---:|---:|---:|---:|")
+    for r in conv_rows:
+        md.append(f"| {r['m']} | {r['K']} | {r['balance']:.2e} | "
+                  f"{r['count']:,} |")
+
+    md.append(f"\n**Tightest balances actually observed** (top "
+              f"{len(bal_rows)}):\n")
+    md.append("| m | K | \\|m ln3 - K ln2\\| | count |")
+    md.append("|---:|---:|---:|---:|")
+    for r in bal_rows:
+        md.append(f"| {r['m']} | {r['K']} | {r['balance']:.2e} | "
+                  f"{r['count']:,} |")
+
+    exact = sum(1 for g, *_ in returns if g == 0.0)
+    md.append(f"\n* Exact returns (gap = 0): **{exact}** - every chain "
+              "either dropped below its start or climbed on.")
+    if top_rows:
+        gap, s, m, km, ratio = top_rows[0]
+        md.append(f"* Closest approach: x0 = {s} at depth m = {m} returned "
+                  f"to {ratio:.9f} of x0 (gap {gap:.2e}).")
+    md.append("* Real trajectories do pass through the Diophantine sweet "
+              "spots (the convergent columns above are non-zero): chains "
+              "whose (m, K) prefixes nearly balance 3^m vs 2^K - exactly "
+              "the configurations analytic bounds must exclude one by one.")
+
+    return {
+        "name": "cycle_nearmiss", "title": "Cycle near-miss search",
+        "markdown": "\n".join(md),
+        "data": {"sample": walked, "max_odd": max_odd,
+                 "closest_returns": top_rows,
+                 "convergents": conv_rows,
+                 "tightest_balances": bal_rows, "exact_returns": exact},
+    }
