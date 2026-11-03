@@ -18,7 +18,8 @@ import sqlite3
 from typing import Dict, List
 
 from .engine import CollatzEngine
-from .experiments import (cycle_nearmiss, cycle_theory,  # noqa: F401
+from .experiments import (champion_extremes, cycle_nearmiss,  # noqa: F401
+                          cycle_theory,
                           glide_residue,
                           tail_decomposition, terras_decay,
                           walk_validation)
@@ -113,48 +114,44 @@ def overview(conn) -> Dict:
 def record_setters(conn, top: int = 15) -> Dict:
     """Numbers that set new records for stopping time and for peak value.
 
-    Both champion streams are found in ONE window scan over the table
-    (rows matching either record condition are rare and buffered in Python,
-    so this needs no giant in-memory sort).
+    One streaming pass over the table in start order with running maxima
+    (O(1) memory - the window-function version materializes far too much
+    at billions of rows).  Semantics match the window query exactly: a
+    row is a stopping-time champion when its steps exceed every earlier
+    row's (the running max includes guarded rows) and it is itself
+    unguarded.
     """
-    rows = conn.execute(
-        """
-        SELECT start, steps, peak, guard_hit, prev_steps, prev_peak FROM (
-            SELECT start, steps, peak, guard_hit,
-                   MAX(steps) OVER w AS prev_steps,
-                   MAX(peak)  OVER w AS prev_peak
-              FROM sequences
-              WINDOW w AS (ORDER BY start
-                   ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
-        )
-        WHERE (guard_hit IS NULL AND (prev_steps IS NULL OR steps > prev_steps))
-           OR (prev_peak IS NULL OR peak > prev_peak)
-        ORDER BY start
-        """
-    ).fetchall()
-    champs = [r for r in rows
-              if r["guard_hit"] is None
-              and (r["prev_steps"] is None or r["steps"] > r["prev_steps"])]
-    peak_champs = [r for r in rows
-                   if r["prev_peak"] is None or r["peak"] > r["prev_peak"]]
+    champs = []
+    peak_champs = []
+    max_steps = max_peak = -1
+    for start, steps, peak, guard in conn.execute(
+            "SELECT start, steps, peak, guard_hit FROM sequences"
+            " ORDER BY start"):
+        if guard is None and steps > max_steps:
+            champs.append((start, steps))
+        if steps > max_steps:
+            max_steps = steps
+        if peak > max_peak:
+            peak_champs.append((start, peak))
+            max_peak = peak
 
-    def table(rows, value_key, label):
+    def table(rows, label):
         show = rows[-top:]
         lines = [f"| # | start n | {label} |", "|---:|---:|---:|"]
-        for i, r in enumerate(show, start=max(1, len(rows) - top + 1)):
-            lines.append(f"| {i} | {r['start']:,} | {r[value_key]:,} |")
+        for i, (a, v) in enumerate(show, start=max(1, len(rows) - top + 1)):
+            lines.append(f"| {i} | {a:,} | {v:,} |")
         return "\n".join(lines)
 
     md = f"""\
 **Stopping-time champions** (start numbers setting a new record total
 stopping time): **{len(champs):,}** found. Last {min(top, len(champs))}:
 
-{table(champs, 'steps', 'total steps')}
+{table(champs, 'total steps')}
 
 **Peak champions** (start numbers reaching a new maximum value):
 **{len(peak_champs):,}** found. Last {min(top, len(peak_champs))}:
 
-{table(peak_champs, 'peak', 'peak value')}
+{table(peak_champs, 'peak value')}
 
 If the conjecture is true, the stopping-time champions are the "hardest"
 numbers - each takes longer than every smaller start.
@@ -162,8 +159,8 @@ numbers - each takes longer than every smaller start.
     return {
         "name": "records", "title": "Record setters (champions)", "markdown": md,
         "data": {
-            "stopping_time": [(r["start"], r["steps"]) for r in champs],
-            "peak": [(r["start"], r["peak"]) for r in peak_champs],
+            "stopping_time": champs,
+            "peak": peak_champs,
             "top": top,
         },
     }
@@ -618,6 +615,7 @@ SECTIONS = {
     "benford": benford_law,
     "regression": log_regression,
     "glide_residue": glide_residue,
+    "champion_extremes": champion_extremes,
 }
 # Trajectory-sampling sections are wired up by the CLI (they need an engine).
 SAMPLED_SECTIONS = {

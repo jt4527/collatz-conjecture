@@ -18,3 +18,6 @@ __pycache__/
 
 # editor noise
 *~
+
+# campaign packed files (bulk pipeline intermediate data)
+scan_chunks/

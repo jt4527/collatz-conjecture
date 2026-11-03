@@ -6,6 +6,7 @@ prototype scripts. If matplotlib is unavailable, callers get
 """
 from __future__ import annotations
 
+import math
 import os
 from typing import Dict, List
 
@@ -33,7 +34,7 @@ def generate_all(conn, results: List[Dict], outdir: str) -> List[str]:
     written: List[str] = []
     for fn in (_histogram, _champions, _delay_records, _peak_ratio, _benford,
                _residue, _glide_residue, _terras, _glide_decay, _tail_decomp,
-               _walk_val, _syracuse, _scatter):
+               _walk_val, _champ_ext, _syracuse, _scatter):
         try:
             path = fn(plt, conn, data, outdir)
         except Exception:
@@ -261,6 +262,32 @@ def _walk_val(plt, conn, data, outdir):
     ax.set_ylabel("P(glide > k) (log scale)")
     ax.legend(fontsize=8)
     return _save(plt, fig, outdir, "walk_validation.png")
+
+
+def _champ_ext(plt, conn, data, outdir):
+    d = data.get("champion_extremes", {})
+    champs = d.get("champs") or []
+    if not champs:
+        return None
+    fit = d.get("fit", {})
+    fig, ax = plt.subplots(figsize=(10, 6))
+    xs = [math.log2(a) for a, _ in champs]
+    ys = [t for _, t in champs]
+    ax.scatter(xs, ys, color="orange", s=36, zorder=3,
+               label="champions (record setters)")
+    if fit.get("slope_pop"):
+        line = [fit["slope_pop"] * x + fit["intercept"] for x in xs]
+        ax.plot(xs, line, color="cyan", linewidth=1.5,
+                label=f"population trend ({fit['slope_pop']:.2f}/doubling)")
+    if fit.get("slope_model") and fit.get("slope_pop"):
+        m = [fit["slope_model"] * x + fit["intercept"] for x in xs]
+        ax.plot(xs, m, color="white", linewidth=1.2, linestyle="--",
+                label=f"walk model ({fit['slope_model']:.2f}/doubling)")
+    ax.set_title("Champions vs extreme-value predictions", fontsize=14)
+    ax.set_xlabel("log2(start)")
+    ax.set_ylabel("total stopping time T")
+    ax.legend()
+    return _save(plt, fig, outdir, "champion_extremes.png")
 
 
 def _syracuse(plt, conn, data, outdir):

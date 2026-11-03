@@ -88,7 +88,7 @@ def build_parser():
                          "distribution,parity,residue,benford,regression,"
                          "glide_residue,terras,terras_decay,syracuse,"
                          "tail_decomposition,cycle_nearmiss,cycle_theory,"
-                         "walk_validation or 'all'")
+                         "walk_validation,champion_extremes or 'all'")
     sa.add_argument("--sample", type=int, default=20_000,
                     help="sample size for trajectory-based sections")
     sa.add_argument("--seed", type=int, default=42)

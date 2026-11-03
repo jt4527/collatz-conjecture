@@ -12,8 +12,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from collatzlab import cli  # noqa: E402
 from collatzlab.engine import CollatzEngine  # noqa: E402
 from collatzlab.experiments import (_cf_convergents, _coin_flip_tail,  # noqa: E402
-                                    _markov_tail, _tail_moments,
+                                    _markov_tail, _norm_ppf,
+                                    _tail_moments,
                                     _walk_tail,
+                                    champion_extremes,
                                     cycle_nearmiss,
                                     cycle_theory,
                                     glide_residue,
@@ -134,6 +136,37 @@ class TestExperiments(unittest.TestCase):
         convs = _cf_convergents(math.log(3.0) / math.log(2.0), 64)
         self.assertEqual(convs[:5], [(1, 1), (2, 1), (3, 2), (8, 5), (19, 12)])
         self.assertIn((65, 41), convs)
+
+    def test_norm_ppf_anchors(self):
+        self.assertAlmostEqual(_norm_ppf(0.5), 0.0, places=9)
+        self.assertAlmostEqual(_norm_ppf(0.975), 1.959964, places=5)
+        for p in (0.1, 0.25, 0.75, 0.99):
+            self.assertAlmostEqual(_norm_ppf(p), -_norm_ppf(1 - p),
+                                   places=9)
+
+    def test_champion_extremes(self):
+        r = champion_extremes(self.conn, sample_limit=10 ** 6, top=5)
+        d = r["data"]
+        self.assertEqual(d["n_rows"], 2000)
+        # 27 is the classic stopping-time champion (T = 111)
+        self.assertIn((27, 111), d["champs"])
+        starts = [a for a, _ in d["champs"]]
+        self.assertEqual(starts, sorted(starts))
+        self.assertGreater(d["iid_baseline"], 0)
+        self.assertGreater(d["ratio"], 0)
+        fit = d["fit"]
+        self.assertGreater(fit["slope_pop"], 0)
+        self.assertGreater(fit["slope_model"], 5)     # ~7.2 per doubling
+        self.assertLess(fit["slope_model"], 9)
+        self.assertAlmostEqual(fit["slope_model"], 1 / abs(fit["drift2"]),
+                               places=9)
+        for e in d["bands"]:
+            self.assertGreaterEqual(e["count"], 100)
+            self.assertGreater(e["max"], 0)
+            self.assertGreaterEqual(e["max"], e["mean"])
+            self.assertGreaterEqual(e["z_pred"], 0)
+        self.assertIn("Champion count", r["markdown"])
+        self.assertIn("Band extremes", r["markdown"])
 
     def test_walk_tail_equals_coin_flip(self):
         # the generalized walk DP must reproduce the exact coin-flip model

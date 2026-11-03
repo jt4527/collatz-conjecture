@@ -191,6 +191,13 @@ engine (which carry extra fields) are preserved by the import.
   *correlated* walk (up-steps never repeat - the 3n+1 parity forcing).
   Finding: the correlated walk reproduces the empirical tail to 4e-4
   (30x better than either iid walk) - see `reports/walk_validation.md`.
+* **champion_extremes** - champions vs extreme-value theory over the full
+  database: the trend constant derived from the walk drift (7.228) matches
+  the population fit (7.238) to 0.14%; champion counts explained vs the
+  i.i.d. record baseline (69 vs 22 = trend growth); band maxima measured
+  against the parameter-free envelope (151% of the normal reference -
+  first-passage tails are right-skewed) - see
+  `reports/champion_extremes.md`.
 * **syracuse** - odd-only (Syracuse) compression: halving-run lengths k and
   the geometric-mean multiplicative drift per odd step (heuristic value 3/4;
   drift < 1 is what makes trajectories collapse).
