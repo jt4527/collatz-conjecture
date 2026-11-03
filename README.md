@@ -260,9 +260,6 @@ collatzlab bulk-bench --start 1000000001 --end 1005000000                  # mea
   auto-filtered at probe time. If a device still does not appear, export
   `RUSTICL_ENABLE=radeonsi` to whitelist the AMD driver explicitly.
 
-To enable the GPU later: install an OpenCL stack (`opencl-mesa`/rusticl or
-AUR `opencl-amd`), then `bulk-scan --backend auto` picks it up.
-
 ### Shipped: the former "future work" list
 
 All four ideas previously listed here are now implemented:
@@ -282,10 +279,17 @@ All four ideas previously listed here are now implemented:
 
 Ideas for what could come next:
 
-* GPU acceleration via OpenCL: the bulk pipeline (`bulk-scan`/`bulk-import`)
-  is shipped and measured - all that remains is enabling the machine's AMD
-  Polaris card with an OpenCL stack (`sudo pacman -S opencl-mesa`, then
-  `bulk-scan --backend auto`); see "GPU-ready bulk pipeline" above.
+* The GPU is enabled and measured (RX 580, see above) - scanning beyond
+  5e9 is now a pipeline question, not a compute question; overlapping the
+  import stage with the kernel would push the pipeline toward the import
+  bound (~570k rows/s).
+* M4: a 2^8-state Markov chain on the residue (the classical 3n+1 mod 2^k
+  transition graph) with the killing barrier - would capture the
+  position-level residue structure that M3 leaves (see
+  `reports/class_walk_validation.md`).
+* Cycle-side: extend `cycle_theory` toward the Simons/de Weger gap
+  equations, or search near-misses in the 5e9 database once the campaign
+  completes.
 
 Shipped since: the **browser visualisation** is done - see "The web UI"
 above (`collatzlab serve`), **distributed scanning** is done - see
