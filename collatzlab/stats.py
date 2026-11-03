@@ -18,8 +18,8 @@ import sqlite3
 from typing import Dict, List
 
 from .engine import CollatzEngine
-from .experiments import (champion_extremes, cycle_nearmiss,  # noqa: F401
-                          cycle_theory,
+from .experiments import (champion_extremes, class_walk_validation,  # noqa: F401
+                          cycle_nearmiss, cycle_theory,
                           glide_residue,
                           tail_decomposition, terras_decay,
                           walk_validation)
@@ -626,6 +626,7 @@ SAMPLED_SECTIONS = {
     "cycle_nearmiss": cycle_nearmiss,
     "cycle_theory": cycle_theory,
     "walk_validation": walk_validation,
+    "class_walk_validation": class_walk_validation,
 }
 
 

@@ -689,6 +689,69 @@ def _norm_ppf(p: float) -> float:
             (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1.0))
 
 
+def _class_prefix(c: int, r: int) -> List[str]:
+    """Forced direction prefix ('U'/'D') of the first r-1 raw steps.
+
+    The parity of iterate k depends only on n mod 2^(k+1), so the class
+    c = n mod 2^r fixes the first r-1 step directions exactly; simulating
+    the map on the representative c extracts them.
+    """
+    v = c
+    dirs = []
+    for _ in range(max(0, r - 1)):
+        if v & 1:
+            dirs.append("U")
+            v = 3 * v + 1
+        else:
+            dirs.append("D")
+            v >>= 1
+    return dirs
+
+
+def _class_tail(prefix: List[str], ln_up: float, ln_dn: float, q_up: float,
+                k_max: int) -> List[float]:
+    """P(glide > k): correlated walk with a forced direction prefix.
+
+    The prefix steps follow the residue class exactly (killing the walk if
+    the position dips below 0); afterwards the walk is the correlated
+    Markov walk of _markov_tail (up never repeats; P(up | down) = q_up).
+    """
+    pos = 0.0
+    out: List[float] = []
+    alive = True
+    for d in prefix[:k_max]:
+        if alive:
+            pos += ln_up if d == "U" else ln_dn
+            if pos < 0.0:
+                alive = False
+        out.append(1.0 if alive else 0.0)
+    if len(out) >= k_max:
+        return out[:k_max]
+    if not alive:
+        out.extend([0.0] * (k_max - len(out)))
+        return out[:k_max]
+    sD = [0.0] * (k_max + 2)   # alive mass per suffix up-count, last D
+    sU = [0.0] * (k_max + 2)   # alive mass per suffix up-count, last U
+    (sU if prefix and prefix[-1] == "U" else sD)[0] = 1.0
+    for k in range(len(prefix), k_max):
+        m = k - len(prefix) + 1           # suffix steps incl. this one
+        nD = [0.0] * (k_max + 2)
+        nU = [0.0] * (k_max + 2)
+        for j in range(m):
+            pos_k = pos + j * ln_up + (m - 1 - j) * ln_dn
+            p = sD[j]
+            if p:
+                nU[j + 1] += q_up * p
+                if pos_k + ln_dn >= 0.0:
+                    nD[j] += (1.0 - q_up) * p
+            p = sU[j]
+            if p and pos_k + ln_dn >= 0.0:
+                nD[j] += p
+        sD, sU = nD, nU
+        out.append(sum(sD) + sum(sU))
+    return out[:k_max]
+
+
 def champion_extremes(conn, sample_limit: int = 10_000_000,
                       top: int = 10) -> Dict:
     """Champions vs extreme-value predictions.
@@ -827,6 +890,148 @@ def champion_extremes(conn, sample_limit: int = 10_000_000,
                  "fit": {"slope_pop": slope_pop, "intercept": intercept,
                          "slope_champ": slope_champ,
                          "slope_model": slope_model, "drift2": drift2}},
+    }
+
+
+def class_walk_validation(engine: CollatzEngine, starts: List[int],
+                          k_max: int = 300, mod: int = 256) -> Dict:
+    """The class-conditioned correlated walk (M3) - the combined model.
+
+    walk_validation showed the correlated walk (up-steps never repeat)
+    fits the glide tail to ~4e-4; tail_decomposition showed the residual
+    is residue-class structure.  M3 combines both: each class
+    c = n mod 2^r contributes its exact forced step prefix (the class
+    bits determine the first r-1 directions) followed by the correlated
+    walk.  If the M3 mixture fits to sampling noise, the two effects
+    fully explain the glide distribution.
+    """
+    dec: Dict[int, List[int]] = {}
+    ups: List[float] = []
+    dns: List[float] = []
+    du = dd = 0
+    for s in starts:
+        if s < 2:
+            continue
+        g = engine.compute(s).glide
+        if g is None:
+            continue
+        dec.setdefault(s % mod, []).append(g)
+        v = s
+        prev = None
+        while v >= s and v != 1:
+            if v & 1:
+                ups.append(math.log((3 * v + 1) / v))
+                if prev == "D":
+                    du += 1
+                prev = "U"
+                v = 3 * v + 1
+            else:
+                dns.append(-math.log(2.0))
+                if prev == "D":
+                    dd += 1
+                prev = "D"
+                v >>= 1
+    total = sum(len(v) for v in dec.values())
+    if total == 0 or not ups or not dns:
+        return {"name": "class_walk_validation",
+                "title": "Class-conditioned walk (M3)",
+                "markdown": "_No sample available._", "data": {}}
+    p_up = len(ups) / (len(ups) + len(dns))
+    ln_up = sum(ups) / len(ups)
+    ln_dn = sum(dns) / len(dns)
+    q_up = du / (du + dd) if (du + dd) else p_up
+    k_use = min(k_max, 160)
+    r_bits = max(1, mod.bit_length() - 1)
+
+    t2 = _markov_tail(ln_up, ln_dn, q_up, k_max)      # M2 flat aggregate
+    t3 = [0.0] * k_max                                # M3 class mixture
+    rows = []
+    for c, glides in sorted(dec.items()):
+        n_c = len(glides)
+        w = n_c / total
+        tail_c = _class_tail(_class_prefix(c, r_bits), ln_up, ln_dn,
+                             q_up, k_max)
+        hist: Dict[int, int] = {}
+        for g in glides:
+            hist[g] = hist.get(g, 0) + 1
+        emp_c = [0.0] * k_max
+        run = 0
+        for k in range(k_max, 0, -1):
+            run += hist.get(k + 1, 0)
+            emp_c[k - 1] = run / n_c
+        for i in range(k_max):
+            t3[i] += w * tail_c[i]
+        rows.append({"class": c, "count": n_c, "weight": w,
+                     "mean": sum(glides) / n_c,
+                     "emp": emp_c, "m3": tail_c,
+                     "prefix": "".join(_class_prefix(c, r_bits))})
+
+    def _mae(a, b):
+        return sum(abs(a[k] - b[k]) for k in range(k_use)) / k_use
+
+    emp_all = [0.0] * k_max
+    run = 0
+    hist_all: Dict[int, int] = {}
+    for glides in dec.values():
+        for g in glides:
+            hist_all[g] = hist_all.get(g, 0) + 1
+    for k in range(k_max, 0, -1):
+        run += hist_all.get(k + 1, 0)
+        emp_all[k - 1] = run / total
+
+    mae_m2 = _mae(emp_all, t2)
+    mae_m3 = _mae(emp_all, t3)
+    k0 = 50 if k_max >= 50 else k_max
+    top_rows = sorted(rows, key=lambda x: -x["mean"])[:5]
+
+    md = ["The class-conditioned correlated walk (M3): every residue "
+          f"class c = n mod {mod} contributes its *exact* forced step "
+          "prefix (the class bits determine the first "
+          f"{r_bits - 1} directions) followed by the correlated walk "
+          "(up-steps never repeat). This combines walk_validation's "
+          "correlation with tail_decomposition's residue structure.\n"]
+
+    md.append("**Aggregate fit** (tail MAE vs empirical, k = 1.."
+              f"{k_use}):\n")
+    md.append("| model | weighted tail MAE |")
+    md.append("|---|---:|")
+    md.append(f"| M2 correlated (flat) | {mae_m2:.5f} |")
+    md.append(f"| M3 class mixture | {mae_m3:.5f} |")
+    if mae_m2 > 0:
+        md.append(f"\n* M3 improves on M2 by a factor "
+                  f"**{mae_m2 / mae_m3:.1f}x**" if mae_m3 > 0 else
+                  "\n* M3 fits exactly")
+
+    md.append(f"\n**Heaviest classes** (top 5 by mean glide, n mod "
+              f"{mod}; P(glide > {k0})):\n")
+    md.append("| class | forced prefix | count | mean | empirical | "
+              "M2 flat | M3 class |")
+    md.append("|---:|---|---:|---:|---:|---:|---:|")
+    for x in top_rows:
+        md.append(f"| {x['class']} | `{x['prefix']}` | {x['count']} | "
+                  f"{x['mean']:.1f} | {x['emp'][k0 - 1]:.4f} | "
+                  f"{t2[k0 - 1]:.4f} | {x['m3'][k0 - 1]:.4f} |")
+
+    md.append("\n* Class weights are empirical (count/n); the M3 mixture "
+              "reconstructs the aggregate by construction.")
+    md.append("* Even classes die at step 1 (forced prefix `D` -> glide "
+              "= 1): half the classes are deterministic, which is most of "
+              "why the flat iid walks misfit.")
+    md.append("* If M3's residual is at sampling noise (~1/sqrt(n)), the "
+              "correlation + residue effects fully explain the glide "
+              "distribution - closing the arc of terras_decay -> "
+              "tail_decomposition -> walk_validation -> this.")
+
+    return {
+        "name": "class_walk_validation",
+        "title": "Class-conditioned walk (M3)",
+        "markdown": "\n".join(md),
+        "data": {"sample": total, "mod": mod, "k_max": k_max,
+                 "k_use": k_use, "k0": k0,
+                 "step_law": {"p_up": p_up, "q_up": q_up,
+                              "ln_up": ln_up, "ln_dn": ln_dn},
+                 "emp": emp_all, "m2": t2, "m3": t3,
+                 "rows": rows, "mae_m2": mae_m2, "mae_m3": mae_m3},
     }
 
 

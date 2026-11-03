@@ -11,11 +11,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from collatzlab import cli  # noqa: E402
 from collatzlab.engine import CollatzEngine  # noqa: E402
-from collatzlab.experiments import (_cf_convergents, _coin_flip_tail,  # noqa: E402
+from collatzlab.experiments import (_cf_convergents, _class_prefix,  # noqa: E402
+                                    _class_tail, _coin_flip_tail,
                                     _markov_tail, _norm_ppf,
                                     _tail_moments,
                                     _walk_tail,
                                     champion_extremes,
+                                    class_walk_validation,
                                     cycle_nearmiss,
                                     cycle_theory,
                                     glide_residue,
@@ -167,6 +169,50 @@ class TestExperiments(unittest.TestCase):
             self.assertGreaterEqual(e["z_pred"], 0)
         self.assertIn("Champion count", r["markdown"])
         self.assertIn("Band extremes", r["markdown"])
+
+    def test_class_tail_anchors(self):
+        # even class: forced first step down -> dies at k=1 (glide = 1)
+        t = _class_tail(["D"], math.log(3.0), -math.log(2.0), 0.5, 10)
+        self.assertEqual(t, [0.0] * 10)
+        # odd class: first step up -> alive at k=1
+        t = _class_tail(["U"], math.log(3.0), -math.log(2.0), 0.5, 10)
+        self.assertAlmostEqual(t[0], 1.0, places=12)
+        for a, b in zip(t, t[1:]):
+            self.assertGreaterEqual(a + 1e-12, b)
+        # empty prefix = plain correlated walk
+        self.assertEqual(_class_tail([], math.log(3.0), -math.log(2.0),
+                                     0.5, 8),
+                         _markov_tail(math.log(3.0), -math.log(2.0),
+                                      0.5, 8))
+
+    def test_class_prefix_parity(self):
+        self.assertEqual(_class_prefix(0, 2), ["D"])
+        self.assertEqual(_class_prefix(1, 2), ["U"])
+        self.assertEqual(_class_prefix(4, 3), ["D", "D"])
+        # n = 3 mod 4: odd -> U, then forced D
+        self.assertEqual(_class_prefix(3, 3), ["U", "D"])
+
+    def test_class_walk_validation(self):
+        engine = CollatzEngine()
+        starts = list(range(2, 2002))
+        r = class_walk_validation(engine, starts, k_max=60, mod=16)
+        d = r["data"]
+        self.assertEqual(d["sample"], 2000)
+        self.assertEqual(d["mod"], 16)
+        self.assertAlmostEqual(sum(x["weight"] for x in d["rows"]), 1.0,
+                               places=9)
+        for x in d["rows"]:
+            self.assertGreater(x["count"], 0)
+            if x["class"] % 2 == 0:
+                self.assertEqual(x["prefix"][0], "D")
+                self.assertEqual(x["emp"][0], 0.0)   # even: glide = 1
+                self.assertEqual(x["m3"][0], 0.0)
+            else:
+                self.assertEqual(x["prefix"][0], "U")
+        self.assertGreaterEqual(d["mae_m2"], 0.0)
+        self.assertGreaterEqual(d["mae_m3"], 0.0)
+        self.assertIn("M3", r["markdown"])
+        self.assertIn("forced prefix", r["markdown"])
 
     def test_walk_tail_equals_coin_flip(self):
         # the generalized walk DP must reproduce the exact coin-flip model
