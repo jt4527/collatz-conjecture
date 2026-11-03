@@ -11,7 +11,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from collatzlab import cli  # noqa: E402
-from collatzlab.bulk import (PACKED, bulk_import, bulk_scan,  # noqa: E402
+from collatzlab.bulk import (PACKED, _sanitize_icd_vendors,  # noqa: E402
+                             bulk_import, bulk_scan,
                              kernel_row, opencl_probe)
 from collatzlab.engine import CollatzEngine  # noqa: E402
 from collatzlab.runner import run_range  # noqa: E402
@@ -49,8 +50,12 @@ class TestKernel(unittest.TestCase):
     def test_probe_shape(self):
         p = opencl_probe()
         self.assertIn("available", p)
-        self.assertIn("reason", p)
         self.assertTrue(p["kernel_ready"])
+        if p["available"]:
+            self.assertIn("device", p)
+            self.assertIn("units", p)
+        else:
+            self.assertIn("reason", p)
 
 
 class TestPacked(unittest.TestCase):
@@ -133,6 +138,41 @@ class TestCLIBulk(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             __import__("collatzlab.bulk", fromlist=["bulk_scan"]).bulk_scan(
                 packed, 1, 10, backend="opencl")
+
+
+class TestICDSanitize(unittest.TestCase):
+    def test_filters_stale_icd_registrations(self):
+        saved = os.environ.pop("OCL_ICD_VENDORS", None)
+        try:
+            vdir = tempfile.mkdtemp(prefix="icd-test-")
+            good = os.path.join(vdir, "good.icd")
+            with open(good, "w") as fh:
+                fh.write("/bin/sh\n")            # resolves
+            with open(os.path.join(vdir, "bad.icd"), "w") as fh:
+                fh.write("/nonexistent/libfoo.so\n")  # stale
+            fixed = _sanitize_icd_vendors(vendor_dir=vdir)
+            self.assertIsNotNone(fixed)
+            self.assertEqual(os.environ.get("OCL_ICD_VENDORS"), fixed)
+            self.assertEqual(os.listdir(fixed), ["good.icd"])
+            # second call: env already set -> no-op
+            self.assertIsNone(_sanitize_icd_vendors(vendor_dir=vdir))
+        finally:
+            if saved is None:
+                os.environ.pop("OCL_ICD_VENDORS", None)
+            else:
+                os.environ["OCL_ICD_VENDORS"] = saved
+
+    def test_all_good_icds_need_no_fix(self):
+        saved = os.environ.pop("OCL_ICD_VENDORS", None)
+        try:
+            vdir = tempfile.mkdtemp(prefix="icd-test-")
+            with open(os.path.join(vdir, "only.icd"), "w") as fh:
+                fh.write("/bin/sh\n")
+            self.assertIsNone(_sanitize_icd_vendors(vendor_dir=vdir))
+            self.assertNotIn("OCL_ICD_VENDORS", os.environ)
+        finally:
+            if saved is not None:
+                os.environ["OCL_ICD_VENDORS"] = saved
 
 
 if __name__ == "__main__":

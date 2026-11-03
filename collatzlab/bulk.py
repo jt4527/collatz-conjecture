@@ -113,8 +113,51 @@ def kernel_row(n: int, max_steps: Optional[int] = None) -> Tuple[int, ...]:
     return (n, peak, steps, peak_idx, odd, glide, flags)
 
 
+def _sanitize_icd_vendors(vendor_dir: str = "/etc/OpenCL/vendors"):
+    """Return a vendor dir free of stale ICD registrations (or None).
+
+    A leftover vendor ``.icd`` pointing at a missing library (e.g. from a
+    removed AUR opencl-amd package) can abort the whole OpenCL stack at
+    platform enumeration.  If OCL_ICD_VENDORS is not already set and any
+    registered ICD's library does not resolve, point the loader at a temp
+    directory containing only the working registrations instead.  Sets
+    os.environ["OCL_ICD_VENDORS"] and returns the directory used, or None
+    when nothing needed fixing.
+    """
+    if os.environ.get("OCL_ICD_VENDORS"):
+        return None
+    try:
+        entries = sorted(f for f in os.listdir(vendor_dir)
+                         if f.endswith(".icd"))
+    except OSError:
+        return None
+    good = []
+    for f in entries:
+        try:
+            with open(os.path.join(vendor_dir, f)) as fh:
+                lib = fh.read().strip()
+        except OSError:
+            continue
+        if (os.path.exists(lib) if lib.startswith("/") else
+                any(os.path.exists(os.path.join(d, lib))
+                    for d in ("/usr/lib", "/usr/lib64", "/lib"))):
+            good.append(f)
+    if not good or len(good) == len(entries):
+        return None
+    import tempfile
+    d = tempfile.mkdtemp(prefix="collatzlab-icd-")
+    for f in good:
+        try:
+            os.symlink(os.path.join(vendor_dir, f), os.path.join(d, f))
+        except OSError:
+            pass
+    os.environ["OCL_ICD_VENDORS"] = d
+    return d
+
+
 def opencl_probe() -> Dict:
     """Report OpenCL GPU availability without requiring it."""
+    _sanitize_icd_vendors()
     try:
         import pyopencl as cl  # type: ignore
     except ImportError as exc:
@@ -144,11 +187,13 @@ def opencl_scan(n_start: int, n_count: int, max_steps: int = 1 << 24,
     """
     import numpy as np  # type: ignore
     import pyopencl as cl  # type: ignore
+    _sanitize_icd_vendors()
     dev = [d for p in cl.get_platforms()
            for d in p.get_devices(cl.device_type.GPU)][0]
     ctx = cl.Context([dev])
     queue = cl.CommandQueue(ctx)
     prog = cl.Program(ctx, OPENCL_KERNEL).build()
+    knl = cl.Kernel(prog, "collatz_scan")   # reused; no per-launch retrieval
     done = 0
     while done < n_count:
         m = min(chunk, n_count - done)
@@ -158,11 +203,11 @@ def opencl_scan(n_start: int, n_count: int, max_steps: int = 1 << 24,
                 ("glide", np.uint32), ("flags", np.uint32))}
         bufs = {k: cl.Buffer(ctx, cl.mem_flags.WRITE_ONLY, a.nbytes)
                 for k, a in out.items()}
-        prog.collatz_scan(queue, (m,), None,
-                          np.uint64(n_start + done), np.uint64(m),
-                          np.uint32(max_steps),
-                          bufs["peak"], bufs["steps"], bufs["peakidx"],
-                          bufs["odd"], bufs["glide"], bufs["flags"])
+        knl(queue, (m,), None,
+            np.uint64(n_start + done), np.uint64(m),
+            np.uint32(max_steps),
+            bufs["peak"], bufs["steps"], bufs["peakidx"],
+            bufs["odd"], bufs["glide"], bufs["flags"])
         for k, a in out.items():
             cl.enqueue_copy(queue, a, bufs[k])
         queue.finish()

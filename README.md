@@ -229,10 +229,16 @@ collatzlab bulk-bench --start 1000000001 --end 1005000000                  # mea
 * Packed records are 36 bytes (start, peak, steps, peak index, odd, glide,
   flags) with explicit guard/overflow flags; bulk-import streams them into
   SQLite in large single-transaction batches.
-* Measured on this machine (CPU fallback for the kernel):
-  **bulk-import 569k rows/s** (~8x the standard write path), kernel stage
-  36k rows/s unaccelerated - exactly the stage a GPU replaces. Output is
-  verified checksum-identical to the standard scanner.
+* Measured on this machine (RX 580 via rusticl):
+  **kernel 1,069,264 rows/s on the GPU** (30x the CPU kernel fallback),
+  bulk-import 573k rows/s, **pipeline total 373k rows/s end-to-end
+  (5.1x the standard scanner)** - output verified checksum-identical to
+  the standard scanner on every backend. The pipeline is now
+  import-bound; a GPU makes the SQLite writer the bottleneck again.
+* Enablement: `sudo pacman -S opencl-mesa` (rusticl). Stale ICD
+  registrations (e.g. a leftover `amdocl64.icd` from a removed AUR
+  driver) are auto-filtered at probe time; `RUSTICL_ENABLE=radeonsi`
+  is needed to expose the AMD device.
 
 To enable the GPU later: install an OpenCL stack (`opencl-mesa`/rusticl or
 AUR `opencl-amd`), then `bulk-scan --backend auto` picks it up.

@@ -220,6 +220,10 @@ def build_parser():
                              "scanner (and verify identical output)")
     bb.add_argument("--start", type=int, default=1)
     bb.add_argument("--end", type=int, default=2_000_000)
+    bb.add_argument("--backend", choices=["auto", "cpu", "opencl"],
+                    default="auto",
+                    help="kernel backend for the bulk-scan stage "
+                         "(auto = GPU when an OpenCL device is present)")
     bb.set_defaults(func=cmd_bulk_bench)
     return p
 def _run_scan(args, start: int) -> int:
@@ -732,7 +736,7 @@ def cmd_bulk_bench(args) -> int:
     conn.close()
     std_t = time.time() - t0
 
-    scan = bulk_scan(packed, args.start, args.end, backend="cpu")
+    scan = bulk_scan(packed, args.start, args.end, backend=args.backend)
     imp = bulk_import(bulk_db, packed)
     bulk_t = scan["elapsed"] + imp["elapsed"]
 
@@ -753,6 +757,9 @@ def cmd_bulk_bench(args) -> int:
     if not identical:
         print("  VERIFICATION FAILED - pipelines disagree!")
         return 1
-    print("  (once a GPU is available, only the bulk-scan stage accelerates -")
-    print("   the import stage is the same measured fast path)")
+    dev = scan.get("device")
+    print(f"  kernel backend: {scan['backend']}"
+          + (f" on {dev}" if dev else ""))
+    print("  (the bulk-scan stage is what a GPU accelerates; the import")
+    print("   stage is the same measured fast path on every backend)")
     return 0
