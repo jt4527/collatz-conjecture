@@ -3,6 +3,11 @@
 Tools for running the Collatz (3n+1) conjecture, **logging every number run**,
 and generating statistics that are relevant to the conjecture.
 
+**Current data**: `collatz_lab.db` holds **1 .. 5,000,000,000 COMPLETE and
+verified** trajectories (5 billion starts, "coverage complete: no gaps",
+186 GB) as of Nov 3, 2026 - built with the GPU bulk pipeline (RX 580,
+~1.08M rows/s scan). Run `python3 -m collatzlab status` to confirm.
+
 There are two generations of tooling in this directory:
 
 1. **`collatzlab/`** - the current application (Python package + CLI + tests).
@@ -292,13 +297,14 @@ Ideas for what could come next:
   5e9 is now a pipeline question, not a compute question; overlapping the
   import stage with the kernel would push the pipeline toward the import
   bound (~570k rows/s).
-* M4: a 2^8-state Markov chain on the residue (the classical 3n+1 mod 2^k
-  transition graph) with the killing barrier - would capture the
-  position-level residue structure that M3 leaves (see
-  `reports/class_walk_validation.md`).
-* Cycle-side: extend `cycle_theory` toward the Simons/de Weger gap
-  equations, or search near-misses in the 5e9 database once the campaign
-  completes.
+* Paper track: extend `cycle_theory` toward the Simons/de Weger gap
+  equations, run the M3/M4 validation over the full 5e9 database
+  (population aggregates instead of a 2M sample), and the spectrum/mixing
+  analysis of the residue automaton - see `reports/SESSION_STATE.md`
+  ("Paper track") and `reports/prior_art.md` for the verified reading
+  list and the novelty map.
+* Cycle-side: search near-misses in the 5e9 database (now complete and
+  verified).
 
 Shipped since: the **browser visualisation** is done - see "The web UI"
 above (`collatzlab serve`), **distributed scanning** is done - see
@@ -309,9 +315,12 @@ follow-up **tail_decomposition** explains the terras tail anomaly
 (result in `reports/tail_decomposition.md`), **cycle_nearmiss**
 maps the closest approaches to non-trivial cycles, limited by the
 continued-fraction convergents of log2(3) (`reports/cycle_nearmiss.md`),
-**cycle_theory** reproduces Eliahou's bounds as tested code, and
+**cycle_theory** reproduces Eliahou's bounds as tested code,
 **walk_validation** validates the random-walk model with the parity
-correlation (`reports/walk_validation.md`).
+correlation (`reports/walk_validation.md`), and **M4** (the residue
+automaton walk, in `class_walk_validation`) closes the per-class glide
+residual 38x to the sampling-noise floor (`reports/class_walk_validation.md`).
+The **5e9 GPU campaign** completed Nov 3, 2026: 1..5,000,000,000 verified.
 
 ### Distributed scanning
 

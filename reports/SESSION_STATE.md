@@ -1,13 +1,18 @@
-# Session state - Nov 3
+# Session state - Nov 3 (end of day)
 
 ## Where things stand
-* Master database `collatz_lab.db`: **1 .. 2,000,000,000 COMPLETE and
-  verified** ("coverage complete: 1 - 2,000,000,000 (no gaps)"; compact
-  finished with "all aggregates identical - no data lost"). 76 GB.
-  **GPU campaign running** (Nov 3 afternoon): extending to
-  **5,000,000,000** via chunked bulk-scan (GPU) + bulk-import, 250M-row
-  chunks, one packed file at a time (`/tmp/gpu_campaign.sh`, log
-  `/tmp/campaign.log`, ~2h). Post-checks (gaps) run automatically.
+* Master database `collatz_lab.db`: **1 .. 5,000,000,000 COMPLETE and
+  verified** (`collatzlab status`: 5,000,000,000 sequences, range
+  1 - 5,000,000,000, guard-exceeded 0; `start_bounds` = 1..5e9; campaign
+  post-check printed "coverage complete: 1 - 5,000,000,000 (no gaps)").
+  186 GB on disk (199.5 GB with WAL). The earlier 1..2e9 leg was
+  compact-verified ("all aggregates identical - no data lost") at 76 GB.
+* **GPU campaign COMPLETE** (Nov 3, 16:22 GMT): 12 x 250M chunks from
+  2e9 to 5e9 via bulk-scan (GPU) + bulk-import, one packed file at a
+  time (all scan_chunks/ files deleted after import; dir removed).
+  Throughput: scan ~1.08M rows/s avg (RX 580), bulk-import ~420k rows/s
+  avg (~595-603s per 250M chunk). Log: /tmp/campaign.log (note: /tmp
+  is wiped on reboot; the numbers are preserved here).
 * **GPU IS LIVE** (Nov 3): `opencl-mesa` (rusticl) + `RUSTICL_ENABLE=radeonsi`
   exposes the RX 580. Measured (bulk-bench 5M, checksums identical):
   kernel **1,069,264 rows/s** (30x CPU kernel), pipeline total
@@ -74,14 +79,25 @@
    Done: `cycle_theory` - Eliahou's admissible lengths reproduced as tested
    code (published head 17,087,915 / 17,389,909 / 17,691,903 verified).
 
-## To resume
+## To resume (Nov 4 agenda)
+* **Paper track** (see "Paper track" above + reports/prior_art.md):
+  1. Simons/de Weger gap equations -> extend `cycle_theory` (theory
+     section of the paper).
+  2. Full-DB 5e9 rerun of the M3/M4 validation (headline experiment:
+     replace the 2M sample with population aggregates via SQL).
+  3. Spectrum/mixing analysis of the residue automaton (the eigenvalue
+     side of M4; predicted vs measured per-class rho).
+  4. Literature review (human-led) to pin the novelty boundary -
+     especially Tremblay's generalized-mappings series vs our M4.
+* Optional pipeline work: overlap import+scan in the bulk pipeline
+  (import ~420k rows/s is the bound; overlap could reach ~570k rows/s);
+  regenerate the full 5e9 report in background
+  (`python3 -m collatzlab report --db collatz_lab.db`).
 * GPU scanning: `collatzlab bulk-scan --start ... --end ... --out scan.bin`
   (backend auto picks the RX 580) then `collatzlab bulk-import scan.bin`.
   The device appears without env vars here (ICD filter handles the stale
   registration); if a fresh machine hides it, export
   `RUSTICL_ENABLE=radeonsi` to whitelist radeonsi explicitly.
-* Scan: after `compact` finishes, `collatzlab gaps --db collatz_lab.db`
-  for the formal hole check at 2e9.
 * Web UI: `python3 -m collatzlab serve --db collatz_lab.db --port 8172 --charts-dir reports/charts`
-* Housekeeping (optional): `rm collatz_shard_*.db*` (~19.5 GB, merged+verified);
-  regenerate the full 2e9 report in background when the scan completes.
+* Housekeeping: none pending - scan_chunks/ removed, old shards already
+  deleted, 277 GB free.
