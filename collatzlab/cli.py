@@ -84,8 +84,9 @@ def build_parser():
     sa = sub.add_parser("stats", help="compute and print statistics")
     sa.add_argument("--db", default=DEFAULT_DB)
     sa.add_argument("--sections", default="all",
-                    help="comma list: overview,records,distribution,parity,"
-                         "residue,benford,regression,terras,syracuse or 'all'")
+                    help="comma list: overview,records,delay_records,"
+                         "distribution,parity,residue,benford,regression,"
+                         "glide_residue,terras,terras_decay,syracuse or 'all'")
     sa.add_argument("--sample", type=int, default=20_000,
                     help="sample size for trajectory-based sections")
     sa.add_argument("--seed", type=int, default=42)
@@ -349,10 +350,7 @@ def _collect_sections(conn, sections_arg, sample, seed):
                 if engine is None:
                     engine = CollatzEngine()
                     starts = statsmod.sample_starts(conn, sample, seed)
-                if name == "terras":
-                    results.append(statsmod.terras_profile(engine, starts))
-                else:
-                    results.append(statsmod.syracuse_drift(engine, starts))
+                results.append(statsmod.SAMPLED_SECTIONS[name](engine, starts))
             else:
                 print(f"warning: unknown section '{name}' skipped",
                       file=sys.stderr)

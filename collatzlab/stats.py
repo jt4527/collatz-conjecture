@@ -18,36 +18,14 @@ import sqlite3
 from typing import Dict, List
 
 from .engine import CollatzEngine
-from .storage import start_bounds
+from .experiments import glide_residue, terras_decay
+from .storage import _row_count, _sample_clause, start_bounds
 
 # Above this row count, some expensive aggregations sample instead of
 # scanning everything (results are then clearly labelled as sampled).
 EXPENSIVE_SCAN_LIMIT = 5_000_000
 
 BENFORD_EXPECTED = [math.log10(1.0 + 1.0 / d) for d in range(1, 10)]
-
-
-def _row_count(conn) -> int:
-    # MAX(rowid)/MIN(rowid) are O(log n) on a rowid table; this avoids a
-    # full-table scan just to size a sample. Rows written by collatzlab are
-    # contiguous, so this equals COUNT(*); it is only used to size samples.
-    row = conn.execute(
-        "SELECT MAX(rowid) AS hi, MIN(rowid) AS lo FROM sequences").fetchone()
-    if row["hi"] is None:
-        return 0
-    return row["hi"] - row["lo"] + 1
-
-
-def _sample_clause(count: int, limit: int) -> str:
-    """SQL predicate that samples ~limit/count of starts uniformly.
-
-    Uses a multiplicative hash of ``start`` so the sample is not biased by
-    ordering and stays uniform across residue classes.
-    """
-    if count <= limit:
-        return "1=1"
-    q = max(1, int(4096 * (limit / count)))
-    return f"(start * 2654435761) % 4096 < {q}"
 
 
 def overview(conn) -> Dict:
@@ -636,10 +614,12 @@ SECTIONS = {
     "residue": residue_classes,
     "benford": benford_law,
     "regression": log_regression,
+    "glide_residue": glide_residue,
 }
 # Trajectory-sampling sections are wired up by the CLI (they need an engine).
 SAMPLED_SECTIONS = {
     "terras": terras_profile,
+    "terras_decay": terras_decay,
     "syracuse": syracuse_drift,
 }
 

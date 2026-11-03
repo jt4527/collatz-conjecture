@@ -158,9 +158,15 @@ engine (which carry extra fields) are preserved by the import.
 * **benford** - leading digits of peak values vs Benford's law, with
   chi-squared and Nigrini MAD conformity.
 * **regression** - least-squares fit T(n) ~ a*log2(n) + b, with r^2.
+* **glide_residue** - the exponent/predictor experiment: glide distribution
+  per residue class (n mod 2^k) with fitted geometric tail rates and a
+  predictor R^2 - how much glide variance the residue class explains.
 * **terras** - Terras statistics: P(glide > k), the fraction of starts not
   yet dropped below their starting value after k steps (Terras' theorem says
   this tail vanishes for almost every n).
+* **terras_decay** - Terras decay experiment: fitted decay rates per window
+  for the empirical tail vs the *exact* coin-flip model curve (dynamic
+  program, no simulation noise).
 * **syracuse** - odd-only (Syracuse) compression: halving-run lengths k and
   the geometric-mean multiplicative drift per odd step (heuristic value 3/4;
   drift < 1 is what makes trajectories collapse).
@@ -206,16 +212,15 @@ All four ideas previously listed here are now implemented:
 
 Ideas for what could come next:
 
-* Exponent/predictor experiments: fitting glide distributions per residue
-  class, or testing Terras-style decay rates against theoretical bounds.
 * GPU acceleration via OpenCL: the machine's AMD Polaris card is capable
   (GPU Collatz runs are a proven technique) but needs an OpenCL setup
   (rusticl or the legacy AMD stack); best paired with a bulk packed-binary
   import path since the SQLite writer is the end-to-end bottleneck.
 
 Shipped since: the **browser visualisation** is done - see "The web UI"
-above (`collatzlab serve`), and **distributed scanning** is done - see
-below.
+above (`collatzlab serve`), **distributed scanning** is done - see
+below, and the **exponent/predictor experiments** are done (`glide_residue`
+and `terras_decay` sections; results in `reports/experiments.md`).
 
 ### Distributed scanning
 

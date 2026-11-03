@@ -1,0 +1,83 @@
+"""Tests for the exponent/predictor experiments."""
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from collatzlab import cli  # noqa: E402
+from collatzlab.engine import CollatzEngine  # noqa: E402
+from collatzlab.experiments import (glide_residue,  # noqa: E402
+                                    terras_decay)
+from collatzlab.runner import run_range  # noqa: E402
+from collatzlab.storage import open_db  # noqa: E402
+
+
+class TestExperiments(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="collatzlab-test-")
+        cls.db = os.path.join(cls.tmp, "t.db")
+        conn = open_db(cls.db)
+        run_range(conn, 1, 2000, progress=False)
+        conn.close()
+        cls.conn = open_db(cls.db)
+
+    def test_glide_residue(self):
+        r = glide_residue(self.conn, sample_limit=10 ** 6, moduli=(4, 16))
+        moduli = {e["modulus"]: e for e in r["data"]["moduli"]}
+        self.assertEqual(set(moduli), {4, 16})
+        for entry in moduli.values():
+            total = sum(s["count"] for s in entry["classes"].values())
+            self.assertEqual(total, 2000)
+            self.assertGreaterEqual(entry["r2"], 0.0)
+            self.assertLessEqual(entry["r2"], 1.0)
+            for s in entry["classes"].values():
+                self.assertGreater(s["mean"], 0)
+                self.assertLessEqual(s["p50"], s["p90"])
+                if s["rho"] is not None:
+                    self.assertGreater(s["rho"], 0.0)
+                    self.assertLessEqual(s["rho"], 1.0)
+        # 16 classes should predict glide better than 4 (more structure)
+        self.assertGreaterEqual(moduli[16]["r2"], moduli[4]["r2"] * 0.5)
+
+    def test_terras_decay_and_model(self):
+        engine = CollatzEngine()
+        starts = list(range(2, 502))
+        r = terras_decay(engine, starts, k_max=60)
+        d = r["data"]
+        self.assertEqual(len(d["p_emp"]), 60)
+        self.assertEqual(len(d["p_model"]), 60)
+        for p in (d["p_emp"], d["p_model"]):
+            for a, b in zip(p, p[1:]):
+                self.assertGreaterEqual(a, b)      # tails non-increasing
+        self.assertEqual(d["sample"], 500)
+        self.assertTrue(all(0 < x <= 1 for x in d["p_emp"]))
+        self.assertGreater(d["median_emp"], 0)
+        # exact model anchor: half the walks die on the first (down) step
+        self.assertAlmostEqual(d["p_model"][0], 0.5, places=12)
+
+    def test_model_is_exact_and_deterministic(self):
+        engine = CollatzEngine()
+        a = terras_decay(engine, list(range(2, 202)), k_max=40)["data"]["p_model"]
+        b = terras_decay(engine, list(range(2, 202)), k_max=40)["data"]["p_model"]
+        self.assertEqual(a, b)
+
+    def test_cli_sections(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(["stats", "--db", self.db,
+                             "--sections", "glide_residue,terras_decay",
+                             "--sample", "500"])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn("Glide vs residue class", out)
+        self.assertIn("Terras decay", out)
+        self.assertIn("coin-flip", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -121,6 +121,31 @@ def set_meta(conn: sqlite3.Connection, key: str, value) -> None:
     )
 
 
+def _row_count(conn) -> int:
+    """Approximate row count via rowid arithmetic (O(log n)).
+
+    Rows written by collatzlab are contiguous, so this equals COUNT(*) and
+    avoids a full-table scan just to size a sample.
+    """
+    row = conn.execute(
+        "SELECT MAX(rowid) AS hi, MIN(rowid) AS lo FROM sequences").fetchone()
+    if row["hi"] is None:
+        return 0
+    return row["hi"] - row["lo"] + 1
+
+
+def _sample_clause(count: int, limit: int) -> str:
+    """SQL predicate sampling ~limit/count of starts uniformly.
+
+    Uses a multiplicative hash of ``start`` so the sample is not biased by
+    ordering and stays uniform across residue classes.
+    """
+    if count <= limit:
+        return "1=1"
+    q = max(1, int(4096 * (limit / count)))
+    return f"(start * 2654435761) % 4096 < {q}"
+
+
 def start_bounds(conn) -> Tuple[Optional[int], Optional[int]]:
     """(min start, max start) - each O(log n) via the rowid btree.
 

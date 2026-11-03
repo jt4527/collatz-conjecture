@@ -18,7 +18,7 @@ import sqlite3
 from typing import Dict, List, Optional, Tuple
 
 from .storage import (GUARD_INDEX, SCHEMA, _configure_temp_dir,
-                      schema_checksum)
+                      schema_checksum, start_bounds)
 
 COLUMNS = "start, steps, peak, peak_index, odd_steps, glide, guard_hit"
 
@@ -117,19 +117,45 @@ def merge_shards(master_path: str, shard_paths: List[str], *,
     return report
 
 
-def find_gaps(conn) -> List[Tuple[int, int]]:
+def find_gaps(conn, bucket: int = 5_000_000) -> List[Tuple[int, int]]:
     """Contiguous ranges of starting numbers NOT logged in [min, max].
 
     Returns [(gap_lo, gap_hi), ...]; empty list means the logged range has
     no holes. Rows with guard_hit are logged data and do not count as gaps.
+
+    Implementation: the range is checked in primary-key-range buckets with
+    COUNT(*) (cheap, sorted-free); only deficient buckets are scanned for
+    exact gap boundaries. A LEAD()-window version would sort the whole
+    table - far too slow at a billion rows.
     """
-    rows = conn.execute(
-        """
-        SELECT start, nxt FROM (
-            SELECT start, LEAD(start) OVER (ORDER BY start) AS nxt
-              FROM sequences
-        ) WHERE nxt IS NOT NULL AND nxt > start + 1
-        ORDER BY start
-        """
-    ).fetchall()
-    return [(r["start"] + 1, r["nxt"] - 1) for r in rows]
+    cur_lo, hi_all = start_bounds(conn)
+    lo_all = cur_lo
+    if lo_all is None:
+        return []
+    gaps: List[Tuple[int, int]] = []
+    first = lo_all - (lo_all - 1) % bucket
+    for blo in range(first, hi_all + 1, bucket):
+        bhi = min(blo + bucket - 1, hi_all)
+        clo, chi = max(blo, lo_all), bhi
+        cur = conn.execute(
+            "SELECT COUNT(*) FROM sequences WHERE start BETWEEN ? AND ?",
+            (clo, chi))
+        cnt = cur.fetchone()[0]
+        cur.close()
+        if cnt == chi - clo + 1:
+            continue                      # bucket complete
+        if cnt == 0:
+            gaps.append((clo, chi))       # whole bucket missing
+            continue
+        prev = clo - 1
+        cur = conn.execute(
+            "SELECT start FROM sequences WHERE start BETWEEN ? AND ?"
+            " ORDER BY start", (clo, chi))
+        for (s,) in cur:
+            if s > prev + 1:
+                gaps.append((prev + 1, s - 1))
+            prev = s
+        cur.close()
+        if prev < chi:
+            gaps.append((prev + 1, chi))
+    return gaps

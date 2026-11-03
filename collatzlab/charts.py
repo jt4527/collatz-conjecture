@@ -32,7 +32,8 @@ def generate_all(conn, results: List[Dict], outdir: str) -> List[str]:
     plt.style.use("dark_background")
     written: List[str] = []
     for fn in (_histogram, _champions, _delay_records, _peak_ratio, _benford,
-               _residue, _terras, _syracuse, _scatter):
+               _residue, _glide_residue, _terras, _glide_decay, _syracuse,
+               _scatter):
         try:
             path = fn(plt, conn, data, outdir)
         except Exception:
@@ -166,6 +167,41 @@ def _terras(plt, conn, data, outdir):
     ax.set_xlabel("step k")
     ax.set_ylabel("fraction with glide > k")
     return _save(plt, fig, outdir, "terras_profile.png")
+
+
+def _glide_residue(plt, conn, data, outdir):
+    d = data.get("glide_residue", {})
+    moduli = d.get("moduli", [])
+    if not moduli:
+        return None
+    pick = next((e for e in moduli if e["modulus"] == 64), moduli[-1])
+    classes = sorted(pick["classes"].items(), key=lambda kv: kv[0])
+    fig, ax = plt.subplots(figsize=(11, 5))
+    ax.bar([str(r) for r, _ in classes],
+           [s["mean"] for _, s in classes], color="deepskyblue", alpha=0.85)
+    ax.set_title(f"Mean glide by residue class (n mod {pick['modulus']}, "
+                 f"R2={pick['r2']:.3f})", fontsize=14)
+    ax.set_xlabel("residue class")
+    ax.set_ylabel("mean glide tau (steps)")
+    return _save(plt, fig, outdir, "glide_by_residue.png")
+
+
+def _glide_decay(plt, conn, data, outdir):
+    d = data.get("terras_decay", {})
+    if not d.get("p_emp"):
+        return None
+    ks = d["ks"]
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.plot(ks, [max(p, 1e-6) for p in d["p_emp"]], color="orange",
+            linewidth=2, label="empirical (logged data)")
+    ax.plot(ks, [max(p, 1e-6) for p in d["p_model"]], color="cyan",
+            linewidth=2, linestyle="--", label="coin-flip model")
+    ax.set_yscale("log")
+    ax.set_title("Terras tail: P(glide > k) vs the coin-flip model", fontsize=14)
+    ax.set_xlabel("k steps")
+    ax.set_ylabel("fraction with glide > k (log scale)")
+    ax.legend()
+    return _save(plt, fig, outdir, "terras_decay.png")
 
 
 def _syracuse(plt, conn, data, outdir):
