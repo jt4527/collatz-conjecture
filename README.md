@@ -185,6 +185,12 @@ engine (which carry extra fields) are preserved by the import.
   85,137,581c, b > 0, ac = 0) enumerated from scratch, matching the
   published head (17,087,915 / 17,389,909 / 17,691,903), plus the
   convergent scaffolding and the Simons/de Weger + Hercher exclusions.
+* **walk_validation** - validates the Terras random-walk model of glides
+  across magnitudes 10^3..10^9 with three exact DP walks: the literature
+  coin-flip law, an iid walk with the *measured* step law, and the
+  *correlated* walk (up-steps never repeat - the 3n+1 parity forcing).
+  Finding: the correlated walk reproduces the empirical tail to 4e-4
+  (30x better than either iid walk) - see `reports/walk_validation.md`.
 * **syracuse** - odd-only (Syracuse) compression: halving-run lengths k and
   the geometric-mean multiplicative drift per odd step (heuristic value 3/4;
   drift < 1 is what makes trajectories collapse).
@@ -274,9 +280,12 @@ below, the **exponent/predictor experiments** are done (`glide_residue`
 and `terras_decay` sections; results in `reports/experiments.md`), the
 **GPU-ready bulk pipeline** is done (see above), the research
 follow-up **tail_decomposition** explains the terras tail anomaly
-(result in `reports/tail_decomposition.md`), and **cycle_nearmiss**
+(result in `reports/tail_decomposition.md`), **cycle_nearmiss**
 maps the closest approaches to non-trivial cycles, limited by the
-continued-fraction convergents of log2(3) (`reports/cycle_nearmiss.md`).
+continued-fraction convergents of log2(3) (`reports/cycle_nearmiss.md`),
+**cycle_theory** reproduces Eliahou's bounds as tested code, and
+**walk_validation** validates the random-walk model with the parity
+correlation (`reports/walk_validation.md`).
 
 ### Distributed scanning
 

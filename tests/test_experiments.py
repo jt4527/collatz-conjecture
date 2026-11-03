@@ -11,11 +11,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from collatzlab import cli  # noqa: E402
 from collatzlab.engine import CollatzEngine  # noqa: E402
-from collatzlab.experiments import (_cf_convergents, cycle_nearmiss,  # noqa: E402
+from collatzlab.experiments import (_cf_convergents, _coin_flip_tail,  # noqa: E402
+                                    _markov_tail, _tail_moments,
+                                    _walk_tail,
+                                    cycle_nearmiss,
                                     cycle_theory,
                                     glide_residue,
-                                    tail_decomposition,
-                                    terras_decay)
+                                    tail_decomposition, terras_decay,
+                                    walk_validation)
 from collatzlab.runner import run_range  # noqa: E402
 from collatzlab.storage import open_db  # noqa: E402
 
@@ -131,6 +134,56 @@ class TestExperiments(unittest.TestCase):
         convs = _cf_convergents(math.log(3.0) / math.log(2.0), 64)
         self.assertEqual(convs[:5], [(1, 1), (2, 1), (3, 2), (8, 5), (19, 12)])
         self.assertIn((65, 41), convs)
+
+    def test_walk_tail_equals_coin_flip(self):
+        # the generalized walk DP must reproduce the exact coin-flip model
+        self.assertEqual(_walk_tail(math.log(1.5), math.log(0.5), 0.5, 60),
+                         _coin_flip_tail(60))
+
+    def test_markov_tail_anchors(self):
+        # exact small-k anchors for the correlated walk
+        t = _markov_tail(math.log(3.0), -math.log(2.0), 0.5, 10)
+        self.assertAlmostEqual(t[0], 0.5, places=12)    # P(tau > 1) = q
+        self.assertAlmostEqual(t[1], 0.5, places=12)    # U then forced D
+        for a, b in zip(t, t[1:]):
+            self.assertGreaterEqual(a + 1e-12, b)
+        self.assertTrue(all(0.0 < x <= 1.0 for x in t))
+
+    def test_tail_moments_consistency(self):
+        tail = _coin_flip_tail(200)
+        mo = _tail_moments(tail)
+        self.assertGreater(mo["mean"], 1.0)
+        self.assertGreaterEqual(mo["sd"], 0.0)
+        self.assertGreater(mo["median"], 0)
+        # mean from survival sums matches direct truncation
+        self.assertAlmostEqual(mo["mean"], 1.0 + sum(tail[:200]), places=9)
+
+    def test_walk_validation(self):
+        engine = CollatzEngine()
+        starts = list(range(100, 3000))
+        r = walk_validation(engine, starts, k_max=80)
+        d = r["data"]
+        self.assertEqual(d["sample"], 2900)
+        law = d["step_law"]
+        self.assertGreater(law["p_up"], 0.2)     # odd steps are ~1/3 raw
+        self.assertLess(law["p_up"], 0.5)
+        self.assertGreater(law["ln_up"], 0.0)    # odd step grows the value
+        self.assertLess(law["ln_dn"], 0.0)       # halving shrinks it
+        self.assertLess(law["drift"], 0.0)       # net downward drift
+        for m in (d["m0"], d["m1"]):
+            t = m["tail"]
+            for a, b in zip(t, t[1:]):
+                self.assertGreaterEqual(a + 1e-12, b)   # tails non-increasing
+            self.assertTrue(all(0.0 < x <= 1.0 for x in t))
+            self.assertGreater(m["mean"], 1.0)
+        self.assertTrue(d["bands"])
+        self.assertEqual(sum(e["count"] for e in d["bands"]), 2900)
+        for e in d["bands"]:
+            self.assertGreaterEqual(e["mae_m0"], 0.0)
+            self.assertGreaterEqual(e["mae_m1"], 0.0)
+            self.assertGreater(e["mean"], 0)
+        self.assertIn("Terras", r["markdown"])
+        self.assertIn("Per-band validation", r["markdown"])
 
     def test_cycle_theory_reproduces_eliahou(self):
         r = cycle_theory()

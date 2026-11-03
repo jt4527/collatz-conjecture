@@ -370,6 +370,71 @@ def tail_decomposition(engine: CollatzEngine, starts: List[int],
     }
 
 
+def _walk_tail(ln_up: float, ln_dn: float, p_up: float,
+               k_max: int) -> List[float]:
+    """Exact DP: P(glide > k) for an iid log-space walk killed at 0.
+
+    Each step adds +ln_up (probability p_up) or +ln_dn (1 - p_up); the
+    walk dies the first time its log-position dips below 0.  With
+    (LOG_3_2, LOG_1_2, 0.5) this is exactly the coin-flip model.
+    """
+    mass = [1.0]          # alive mass per up-step count
+    out: List[float] = []
+    for k in range(1, k_max + 1):
+        nxt = [0.0] * (k + 1)
+        for j, p in enumerate(mass):
+            if p == 0.0:
+                continue
+            pos = j * ln_up + (k - 1 - j) * ln_dn
+            nxt[j + 1] += p_up * p
+            if pos + ln_dn >= 0.0:
+                nxt[j] += (1.0 - p_up) * p
+        mass = nxt
+        out.append(sum(mass))
+    return out
+
+
+def _tail_moments(tail: List[float]) -> Dict:
+    """Mean/sd/median of a distribution from its survival P(tau > k)."""
+    mean = 1.0 + sum(tail)
+    mean_sq = 1.0 + sum((2 * k + 1) * p for k, p in enumerate(tail, start=1))
+    sd = math.sqrt(max(0.0, mean_sq - mean * mean))
+    median = next((k for k, p in enumerate(tail, start=1) if p <= 0.5),
+                  len(tail) + 1)
+    return {"mean": mean, "sd": sd, "median": median}
+
+
+def _markov_tail(ln_up: float, ln_dn: float, q_up: float,
+                 k_max: int) -> List[float]:
+    """Exact DP for the *correlated* walk killed at its starting level.
+
+    An up-step is always followed by a down-step (the 3n+1 parity forcing:
+    3v+1 is even); after a down-step the next is up with probability
+    q_up.  With q_up = 1/2 the stationary up-share is exactly 1/3.
+    """
+    mD = [1.0]                 # alive mass per up-count, last step down
+    mU = [0.0]                 # alive mass per up-count, last step up
+    out: List[float] = []
+    for k in range(1, k_max + 1):
+        nD = [0.0] * (k + 1)
+        nU = [0.0] * (k + 1)
+        for j in range(k):
+            p = mD[j]
+            if p:
+                pos = j * ln_up + (k - 1 - j) * ln_dn
+                nU[j + 1] += q_up * p              # up: always alive
+                if pos + ln_dn >= 0.0:
+                    nD[j] += (1.0 - q_up) * p
+            p = mU[j]
+            if p:
+                pos = j * ln_up + (k - 1 - j) * ln_dn
+                if pos + ln_dn >= 0.0:             # forced down-step
+                    nD[j] += p
+        mD, mU = nD, nU
+        out.append(sum(mD) + sum(mU))
+    return out
+
+
 def _cf_convergents(value: float, max_den: int) -> List[Tuple[int, int]]:
     """Convergents p/q (continued fraction) of a positive real."""
     convs = []
@@ -592,4 +657,172 @@ def cycle_theory(engine: Optional[CollatzEngine] = None,
         "markdown": "\n".join(md),
         "data": {"admissible_head": small, "convergents": conv_rows,
                  "published_reproduced": reproduced},
+    }
+
+
+def walk_validation(engine: CollatzEngine, starts: List[int],
+                    k_max: int = 300) -> Dict:
+    """Validate the random-walk (Terras) model of the glide distribution.
+
+    Per magnitude band (digit length of the starting value) the empirical
+    glide distribution is compared with two exact DP walk models killed at
+    their starting log-level:
+
+    * **M0** - the standard coin-flip law (multipliers 3/2 and 1/2 with
+      equal probability) - the literature heuristic;
+    * **M1** - the *measured* step law: the same walk driven by this
+      sample's own mean log-multipliers and up-step frequency.
+
+    Terras' heuristic predicts the walk is the limit law of glides as n
+    grows; the validation is that per-band tail distances shrink with
+    magnitude (and that measured parameters close the residual gap).
+    """
+    dec: Dict[int, Dict] = {}
+    ups: List[float] = []
+    dns: List[float] = []
+    du = dd = 0                   # transitions out of a down-step
+    for s in starts:
+        if s < 2:
+            continue
+        g = engine.compute(s).glide
+        if g is None:
+            continue
+        band = max(1, min(15, len(str(s))))
+        dec.setdefault(band, {"glides": []})["glides"].append(g)
+        v = s                      # measure the step law on the same walk
+        prev = None
+        while v >= s and v != 1:
+            if v & 1:
+                ups.append(math.log((3 * v + 1) / v))
+                if prev == "D":
+                    du += 1
+                prev = "U"
+                v = 3 * v + 1
+            else:
+                dns.append(-math.log(2.0))
+                if prev == "D":
+                    dd += 1
+                prev = "D"
+                v >>= 1
+    total = sum(len(e["glides"]) for e in dec.values())
+    if total == 0 or not ups or not dns:
+        return {"name": "walk_validation", "title": "Walk validation",
+                "markdown": "_No sample available._", "data": {}}
+    p_up = len(ups) / (len(ups) + len(dns))
+    ln_up = sum(ups) / len(ups)
+    ln_dn = sum(dns) / len(dns)
+    drift = p_up * ln_up + (1.0 - p_up) * ln_dn
+
+    t0 = _walk_tail(LOG_3_2, LOG_1_2, 0.5, k_max)      # literature model
+    t1 = _walk_tail(ln_up, ln_dn, p_up, k_max)         # measured-step model
+    q_up = du / (du + dd) if (du + dd) else p_up
+    t2 = _markov_tail(ln_up, ln_dn, q_up, k_max)       # correlated model
+    k_use = min(k_max, 160)
+    m0, m1, m2 = (_tail_moments(t0), _tail_moments(t1),
+                  _tail_moments(t2))
+
+    def _emp(glides):
+        hist: Dict[int, int] = {}
+        for g in glides:
+            hist[g] = hist.get(g, 0) + 1
+        n = len(glides)
+        tail = [0.0] * k_max
+        run = 0
+        for g in range(k_max, 0, -1):
+            run += hist.get(g + 1, 0)
+            tail[g - 1] = run / n
+        vals = sorted(glides)
+        mean = sum(glides) / n
+        sd = math.sqrt(sum((g - mean) ** 2 for g in glides) / n)
+        return tail, {"count": n, "mean": mean, "sd": sd,
+                      "median": vals[n // 2]}
+
+    bands = []
+    for b in sorted(dec):
+        tail, mom = _emp(dec[b]["glides"])
+        mae0 = sum(abs(tail[k] - t0[k]) for k in range(k_use)) / k_use
+        mae1 = sum(abs(tail[k] - t1[k]) for k in range(k_use)) / k_use
+        mae2 = sum(abs(tail[k] - t2[k]) for k in range(k_use)) / k_use
+        bands.append({"digits": b, "tail": tail, "mae_m0": mae0,
+                      "mae_m1": mae1, "mae_m2": mae2, **mom})
+
+    md = [f"Validation of the random-walk (Terras) glide model on "
+          f"{total:,} starts in {len(bands)} magnitude bands. Three exact "
+          "DP walk models (killed at the starting log-level) are compared "
+          "with the empirical glide distribution: M0 = the literature "
+          "coin-flip law (x3/2 or x1/2, equal probability); M1 = the same "
+          "iid walk with this sample's *measured* step law; M2 = the "
+          "*correlated* walk (an up-step forces a down-step next - the "
+          "3n+1 parity forcing). Terras' heuristic says the walk is the "
+          "limit law of glides as n grows.\n"]
+
+    md.append("**Step law: measured vs coin-flip**\n")
+    md.append("| quantity | measured | coin-flip (M0) |")
+    md.append("|---|---:|---:|")
+    md.append(f"| P(up step) | {p_up:.4f} | 0.5000 |")
+    md.append(f"| P(up \\| previous down) | {q_up:.4f} | - |")
+    md.append(f"| E[log multiplier \\| up] | {ln_up:.4f} | "
+              f"{LOG_3_2:.4f} |")
+    md.append(f"| E[log multiplier \\| down] | {ln_dn:.4f} | "
+              f"{LOG_1_2:.4f} |")
+    md.append(f"| drift per step | {drift:.4f} | "
+              f"{0.5 * (LOG_3_2 + LOG_1_2):.4f} |")
+    md.append(f"| predicted mean glide (M0 / M1 / M2) | "
+              f"{m0['mean']:.1f} / {m1['mean']:.1f} / {m2['mean']:.1f} | "
+              f"| |")
+
+    md.append("\n**Per-band validation** (tail MAE = mean |empirical - "
+              "model| over k = 1.."
+              f"{k_use}):\n")
+    md.append("| band | n | emp mean | M1 mean | M2 mean | "
+              "MAE M0 | MAE M1 | MAE M2 |")
+    md.append("|---|---:|---:|---:|---:|---:|---:|---:|")
+    for e in bands:
+        md.append(f"| 1e{e['digits'] - 1}..1e{e['digits']} | "
+                  f"{e['count']:,} | {e['mean']:.1f} | "
+                  f"{m1['mean']:.1f} | {m2['mean']:.1f} | "
+                  f"{e['mae_m0']:.5f} | {e['mae_m1']:.5f} | "
+                  f"{e['mae_m2']:.5f} |")
+
+    big = bands[-1]
+    md.append(f"\n**Tail detail, largest band (1e{big['digits'] - 1}.."
+              f"1e{big['digits']})**:\n")
+    md.append("| k | P(glide > k) empirical | M0 | M1 | M2 |")
+    md.append("|---:|---:|---:|---:|---:|")
+    for k in range(4, k_use, max(1, k_use // 12)):
+        md.append(f"| {k} | {big['tail'][k - 1]:.5f} | {t0[k - 1]:.5f} | "
+                  f"{t1[k - 1]:.5f} | {t2[k - 1]:.5f} |")
+
+    w0 = sum(e["mae_m0"] * e["count"] for e in bands) / total
+    w1 = sum(e["mae_m1"] * e["count"] for e in bands) / total
+    w2 = sum(e["mae_m2"] * e["count"] for e in bands) / total
+    md.append(f"\n* Weighted tail MAE: M0 **{w0:.5f}**, M1 **{w1:.5f}**, "
+              f"M2 **{w2:.5f}** - best model: "
+              f"**{['M0', 'M1', 'M2'][min(range(3), key=[w0, w1, w2].__getitem__)]}**.")
+    if len(bands) >= 2:
+        md.append(f"* Convergence: M2 tail MAE goes {bands[0]['mae_m2']:.5f}"
+                  f" (1e{bands[0]['digits'] - 1}..) -> "
+                  f"{bands[-1]['mae_m2']:.5f} "
+                  f"(..1e{bands[-1]['digits']}) as n grows.")
+    md.append(f"* The measured up-step frequency ({p_up:.3f}) is the "
+              "raw-map parity share (odd steps); after a halving the next "
+              f"step is up with probability {q_up:.3f}, and two up-steps "
+              "can never follow each other (3v+1 is even) - the "
+              "correlation that separates M2 from the iid walks.")
+    md.append("* Residual gaps beyond the correlated walk are the "
+              "*residue-class* modulation (tail_decomposition): the "
+              "glide tail is a mixture of class-conditioned walks, not "
+              "one homogeneous process.")
+
+    return {
+        "name": "walk_validation", "title": "Walk validation",
+        "markdown": "\n".join(md),
+        "data": {"sample": total, "k_max": k_max, "k_use": k_use,
+                 "step_law": {"p_up": p_up, "q_up": q_up, "ln_up": ln_up,
+                              "ln_dn": ln_dn, "drift": drift,
+                              "count_up": len(ups), "count_dn": len(dns)},
+                 "m0": {"tail": t0, **m0}, "m1": {"tail": t1, **m1},
+                 "m2": {"tail": t2, **m2},
+                 "bands": bands, "weighted_mae_m0": w0,
+                 "weighted_mae_m1": w1, "weighted_mae_m2": w2},
     }

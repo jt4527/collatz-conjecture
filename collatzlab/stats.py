@@ -20,7 +20,8 @@ from typing import Dict, List
 from .engine import CollatzEngine
 from .experiments import (cycle_nearmiss, cycle_theory,  # noqa: F401
                           glide_residue,
-                          tail_decomposition, terras_decay)
+                          tail_decomposition, terras_decay,
+                          walk_validation)
 from .storage import _row_count, _sample_clause, start_bounds
 
 # Above this row count, some expensive aggregations sample instead of
@@ -626,6 +627,7 @@ SAMPLED_SECTIONS = {
     "tail_decomposition": tail_decomposition,
     "cycle_nearmiss": cycle_nearmiss,
     "cycle_theory": cycle_theory,
+    "walk_validation": walk_validation,
 }
 
 

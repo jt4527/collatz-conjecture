@@ -33,7 +33,7 @@ def generate_all(conn, results: List[Dict], outdir: str) -> List[str]:
     written: List[str] = []
     for fn in (_histogram, _champions, _delay_records, _peak_ratio, _benford,
                _residue, _glide_residue, _terras, _glide_decay, _tail_decomp,
-               _syracuse, _scatter):
+               _walk_val, _syracuse, _scatter):
         try:
             path = fn(plt, conn, data, outdir)
         except Exception:
@@ -232,6 +232,35 @@ def _tail_decomp(plt, conn, data, outdir):
     ax.set_ylabel("P(glide > k) (log scale)")
     ax.legend()
     return _save(plt, fig, outdir, "tail_decomposition.png")
+
+
+def _walk_val(plt, conn, data, outdir):
+    d = data.get("walk_validation", {})
+    bands = d.get("bands") or []
+    if not bands:
+        return None
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ku = d.get("k_use", 160)
+    for i, e in enumerate(bands):
+        ks = list(range(1, ku + 1))
+        ax.plot(ks, [max(p, 1e-6) for p in e["tail"][:ku]],
+                color=plt.cm.viridis(i / max(1, len(bands) - 1)),
+                linewidth=1.2, alpha=0.8,
+                label=f"empirical 1e{e['digits'] - 1}..1e{e['digits']}")
+    ks = list(range(1, ku + 1))
+    ax.plot(ks, [max(p, 1e-6) for p in d["m0"]["tail"][:ku]],
+            color="cyan", linewidth=2, linestyle="--", label="M0 coin-flip")
+    ax.plot(ks, [max(p, 1e-6) for p in d["m1"]["tail"][:ku]],
+            color="gray", linewidth=2, linestyle=":", label="M1 iid measured")
+    ax.plot(ks, [max(p, 1e-6) for p in d["m2"]["tail"][:ku]],
+            color="white", linewidth=2.5, label="M2 correlated")
+    ax.set_yscale("log")
+    ax.set_title("Walk validation: glide tails vs the random-walk models",
+                 fontsize=13)
+    ax.set_xlabel("k steps")
+    ax.set_ylabel("P(glide > k) (log scale)")
+    ax.legend(fontsize=8)
+    return _save(plt, fig, outdir, "walk_validation.png")
 
 
 def _syracuse(plt, conn, data, outdir):
