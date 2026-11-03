@@ -4,7 +4,10 @@ import numpy as np
 import sys
 
 # 1. Load the dataset (using a sample for performance)
-file_path = "collatz_data.csv"
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+file_path = os.path.join(ROOT, "collatz_data.csv")
 try:
     # We read just the first 50,000 rows. Recalculating millions of rows 
     # inside a plotting script would take too long.
@@ -73,6 +76,6 @@ plt.gca().xaxis.set_major_formatter(plt.matplotlib.ticker.StrMethodFormatter('{x
 plt.tight_layout()
 
 # 9. Save and display
-plt.savefig('collatz_ratio.png', dpi=300, bbox_inches='tight')
+plt.savefig(os.path.join(HERE, 'collatz_ratio.png'), dpi=300, bbox_inches='tight')
 print("Saved high-resolution image to 'collatz_ratio.png'")
 plt.show()

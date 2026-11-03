@@ -2,7 +2,10 @@ import pandas as pd
 import sys
 
 # 1. Load the dataset
-file_path = "collatz_data.csv"
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+file_path = os.path.join(ROOT, "collatz_data.csv")
 try:
     df = pd.read_csv(file_path)
 except FileNotFoundError:

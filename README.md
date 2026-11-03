@@ -7,11 +7,14 @@ There are two generations of tooling in this directory:
 
 1. **`collatzlab/`** - the current application (Python package + CLI + tests).
    Start here.
-2. **The original prototype scripts** (`collatz.py`, `collatz_gui.py`,
-   `summary.py`, `peak.py`, `histogram.py`, `scatter.py`, `benford.py`,
-   `oddsEvens.py`) and their data (`collatz_data.csv`, 233M rows, and the
-   `collatz/` virtualenv). Kept for reference; `collatzlab` can import the
-   old CSV so nothing is lost.
+2. **The original prototype scripts** - now in `prototypes/` (`collatz.py`,
+   `collatz_gui.py`, `summary.py`, `peak.py`, `histogram.py`, `scatter.py`,
+   `benford.py`, `oddsEvens.py`) together with their charts, state file and
+   demo database. The data stays at the root (`collatz_data.csv`, 233M
+   rows) next to the `collatz/` virtualenv. Kept for reference;
+   `collatzlab` can import the old CSV so nothing is lost. The scripts
+   anchor their paths (data at the root, outputs in `prototypes/`), so run
+   them from anywhere - e.g. `python3 prototypes/summary.py`.
 
 ---
 

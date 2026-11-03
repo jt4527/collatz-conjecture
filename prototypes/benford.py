@@ -4,7 +4,10 @@ import matplotlib.pyplot as plt
 import sys
 
 # 1. Load the dataset
-file_path = "collatz_data.csv"
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+file_path = os.path.join(ROOT, "collatz_data.csv")
 try:
     df = pd.read_csv(file_path)
 except FileNotFoundError:
@@ -67,6 +70,6 @@ for i, v in enumerate(observed_freq):
 plt.tight_layout()
 
 # 9. Save and display
-plt.savefig('collatz_benford.png', dpi=300, bbox_inches='tight')
+plt.savefig(os.path.join(HERE, 'collatz_benford.png'), dpi=300, bbox_inches='tight')
 print("Saved high-resolution image to 'collatz_benford.png'")
 plt.show()

@@ -3,8 +3,11 @@ import csv
 import os
 import sys
 
-STATE_FILE = "collatz_state.json"
-LOG_FILE = "collatz_data.csv"
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+STATE_FILE = os.path.join(HERE, "collatz_state.json")
+LOG_FILE = os.path.join(ROOT, "collatz_data.csv")
 BATCH_SIZE = 10000  # Saves state and flushes to disk every 10,000 numbers
 
 def calculate_collatz(n):

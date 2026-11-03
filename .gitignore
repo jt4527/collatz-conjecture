@@ -10,7 +10,7 @@ collatz/
 
 # generated artifacts (regenerate with `collatzlab report`)
 reports/
-/*.png
+*.png
 
 # python noise
 __pycache__/

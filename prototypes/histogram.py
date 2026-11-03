@@ -3,7 +3,10 @@ import matplotlib.pyplot as plt
 import sys
 
 # 1. Load the dataset
-file_path = "collatz_data.csv"
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+file_path = os.path.join(ROOT, "collatz_data.csv")
 try:
     df = pd.read_csv(file_path)
 except FileNotFoundError:
@@ -38,6 +41,6 @@ plt.gca().yaxis.set_major_formatter(plt.matplotlib.ticker.StrMethodFormatter('{x
 plt.tight_layout()
 
 # 6. Save and display
-plt.savefig('collatz_histogram.png', dpi=300, bbox_inches='tight')
+plt.savefig(os.path.join(HERE, 'collatz_histogram.png'), dpi=300, bbox_inches='tight')
 print("Saved high-resolution image to 'collatz_histogram.png'")
 plt.show()

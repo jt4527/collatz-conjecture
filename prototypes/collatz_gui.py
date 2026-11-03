@@ -4,9 +4,12 @@ import json
 import csv
 import os
 
-STATE_FILE = "collatz_state.json"
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+STATE_FILE = os.path.join(HERE, "collatz_state.json")
 # You may want to change this filename to "collatz_data_v2.csv" to preserve your old run
-LOG_FILE = "collatz_data.csv"
+LOG_FILE = os.path.join(ROOT, "collatz_data.csv")
 BATCH_SIZE = 1000
 
 def calculate_collatz(n):
