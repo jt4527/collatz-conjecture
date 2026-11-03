@@ -87,7 +87,7 @@ def build_parser():
                     help="comma list: overview,records,delay_records,"
                          "distribution,parity,residue,benford,regression,"
                          "glide_residue,terras,terras_decay,syracuse,"
-                         "tail_decomposition,cycle_nearmiss or 'all'")
+                         "tail_decomposition,cycle_nearmiss,cycle_theory or 'all'")
     sa.add_argument("--sample", type=int, default=20_000,
                     help="sample size for trajectory-based sections")
     sa.add_argument("--seed", type=int, default=42)

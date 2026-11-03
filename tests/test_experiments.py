@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from collatzlab import cli  # noqa: E402
 from collatzlab.engine import CollatzEngine  # noqa: E402
 from collatzlab.experiments import (_cf_convergents, cycle_nearmiss,  # noqa: E402
+                                    cycle_theory,
                                     glide_residue,
                                     tail_decomposition,
                                     terras_decay)
@@ -130,6 +131,27 @@ class TestExperiments(unittest.TestCase):
         convs = _cf_convergents(math.log(3.0) / math.log(2.0), 64)
         self.assertEqual(convs[:5], [(1, 1), (2, 1), (3, 2), (8, 5), (19, 12)])
         self.assertIn((65, 41), convs)
+
+    def test_cycle_theory_reproduces_eliahou(self):
+        r = cycle_theory()
+        d = r["data"]
+        # published head (Eliahou 1993) must be reproduced by enumeration
+        self.assertTrue(d["published_reproduced"])
+        self.assertEqual(d["admissible_head"][:3],
+                         [17_087_915, 17_389_909, 17_691_903])
+        # every admissible length satisfies b > 0, ac = 0 for some rep
+        for v in d["admissible_head"]:
+            reps_ok = False
+            for b in range(1, 4):
+                for a in range(0, 40):
+                    if 301_994 * a + 17_087_915 * b == v:
+                        reps_ok = True
+                for c in range(1, 3):
+                    if 17_087_915 * b + 85_137_581 * c == v:
+                        reps_ok = True
+            self.assertTrue(reps_ok, f"length {v} has no valid rep")
+        self.assertIn("17,087,915", r["markdown"])
+        self.assertIn("Hercher", r["markdown"])
 
     def test_model_is_exact_and_deterministic(self):
         engine = CollatzEngine()

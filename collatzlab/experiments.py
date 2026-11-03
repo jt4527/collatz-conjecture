@@ -507,3 +507,89 @@ def cycle_nearmiss(engine: CollatzEngine, starts: List[int],
                  "convergents": conv_rows,
                  "tightest_balances": bal_rows, "exact_returns": exact},
     }
+
+
+# Eliahou (1993, Discrete Mathematics 118): for any nontrivial cycle of T
+# with Min(Omega) > 2^40, its length satisfies
+#     Card Omega = 301,994a + 17,087,915b + 85,137,581c
+# with a, b, c >= 0, b > 0 and ac = 0; the smallest admissible values are
+# 17,087,915, 17,389,909, 17,691,903, ...  (constants below are the
+# published ones - the test asserts our enumeration reproduces them.)
+ELIAHOU_STEP = 301_994
+ELIAHOU_BASE = 17_087_915
+ELIAHOU_ALT = 85_137_581
+
+
+def cycle_theory(engine: Optional[CollatzEngine] = None,
+                 starts: Optional[List[int]] = None) -> Dict:
+    """The classical cycle-length machinery, reproduced as code.
+
+    * Eliahou's admissible cycle lengths
+      Card Omega = 301,994a + 17,087,915b + 85,137,581c  (b > 0, ac = 0)
+      are enumerated from scratch; the first values must match the
+      published ones (test-verified).
+    * The continued-fraction convergents of log2(3) that generate such
+      constants are listed with their balances.
+    * Modern exclusions (Simons/de Weger: m >= 76..83; Hercher 2023:
+      m >= 92 odd elements) are quoted for context - no constants are
+      invented here.
+    """
+    lengths = set()
+    for b in range(1, 4):
+        for a in range(0, 40):
+            lengths.add(ELIAHOU_STEP * a + ELIAHOU_BASE * b)   # c = 0
+        for c in range(1, 3):
+            lengths.add(ELIAHOU_BASE * b + ELIAHOU_ALT * c)    # a = 0
+    small = sorted(lengths)[:10]
+
+    convs = _cf_convergents(math.log(3.0) / math.log(2.0), 500)
+    conv_rows = [{"m": q, "K": p,
+                  "balance": abs(q * math.log(3.0) - p * math.log(2.0))}
+                 for p, q in convs if q <= 100]
+
+    md = ["Reproduction of the classical cycle-length machinery "
+          "(Eliahou 1993, Discrete Math. 118: for any nontrivial cycle "
+          "with Min Omega > 2^40, Card Omega = 301,994a + 17,087,915b + "
+          "85,137,581c with a,b,c >= 0, b > 0, ac = 0). All constants are "
+          "the published ones; the enumeration below is computed here.\n"]
+
+    md.append("**Smallest admissible cycle lengths** (enumerated):\n")
+    md.append("| # | Card Omega | composition |")
+    md.append("|---:|---:|---|")
+    for i, v in enumerate(small[:8], 1):
+        if v % ELIAHOU_STEP == 0 or (v - ELIAHOU_BASE) % ELIAHOU_STEP == 0:
+            comp = "17,087,915b + 301,994a"
+        else:
+            comp = "17,087,915b + 85,137,581c"
+        md.append(f"| {i} | {v:,} | {comp} |")
+    published = [ELIAHOU_BASE, ELIAHOU_BASE + ELIAHOU_STEP,
+                 ELIAHOU_BASE + 2 * ELIAHOU_STEP]
+    reproduced = small[:3] == published
+    md.append(f"\n* Published head (17,087,915 / 17,389,909 / "
+              f"17,691,903) reproduced by enumeration: **{reproduced}**.")
+    md.append("* Any non-trivial cycle must therefore have at least "
+              "**17,087,915** elements (and Min Omega > 2^40).")
+
+    md.append("\n**Convergents of log2(3)** - the Diophantine scaffolding "
+              "(K/m balances 3^m vs 2^K for a cycle of m odd elements and "
+              "K halvings):\n")
+    md.append("| m | K | \\|m ln3 - K ln2\\| |")
+    md.append("|---:|---:|---:|")
+    for r in conv_rows[:10]:
+        md.append(f"| {r['m']} | {r['K']} | {r['balance']:.2e} |")
+
+    md.append("\n* Simons/de Weger (2005): no cycles below m = 76 odd "
+              "elements (83 with newer verified ranges).")
+    md.append("* Hercher (2023): **m >= 92** odd elements; verifying all "
+              "n <= 1536*2^60 = 3*2^69 would suffice for m >= 1.375e11.")
+    md.append("* Scanning cannot beat these analytic bounds at database "
+              "scale (they exclude lengths near 1.7e10 and beyond) - the "
+              "experiments here complement them statistically "
+              "(see cycle_nearmiss for the empirical approach to closure).")
+
+    return {
+        "name": "cycle_theory", "title": "Cycle length bounds (reproduced)",
+        "markdown": "\n".join(md),
+        "data": {"admissible_head": small, "convergents": conv_rows,
+                 "published_reproduced": reproduced},
+    }

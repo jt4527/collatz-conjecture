@@ -180,6 +180,11 @@ engine (which carry extra fields) are preserved by the import.
   cycle-length bounds). Finding: near-returns are *convergent-limited* -
   the best gap equals the (m=53, K=84) convergent gap - see
   `reports/cycle_nearmiss.md`.
+* **cycle_theory** - the classical cycle-length machinery reproduced as
+  tested code: Eliahou's admissible lengths (301,994a + 17,087,915b +
+  85,137,581c, b > 0, ac = 0) enumerated from scratch, matching the
+  published head (17,087,915 / 17,389,909 / 17,691,903), plus the
+  convergent scaffolding and the Simons/de Weger + Hercher exclusions.
 * **syracuse** - odd-only (Syracuse) compression: halving-run lengths k and
   the geometric-mean multiplicative drift per odd step (heuristic value 3/4;
   drift < 1 is what makes trajectories collapse).
