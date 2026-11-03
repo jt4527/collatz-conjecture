@@ -1,0 +1,139 @@
+"""Tests for the GPU-first bulk pipeline (kernel, packing, import)."""
+import contextlib
+import io
+import os
+import random
+import struct
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from collatzlab import cli  # noqa: E402
+from collatzlab.bulk import (PACKED, bulk_import, bulk_scan,  # noqa: E402
+                             kernel_row, opencl_probe)
+from collatzlab.engine import CollatzEngine  # noqa: E402
+from collatzlab.runner import run_range  # noqa: E402
+from collatzlab.storage import open_db, schema_checksum  # noqa: E402
+
+
+class TestKernel(unittest.TestCase):
+    def test_matches_engine(self):
+        e = CollatzEngine()
+        rng = random.Random(20261103)
+        starts = list(range(1, 301)) + [rng.randrange(1, 10 ** 7)
+                                        for _ in range(40)]
+        for n in starts:
+            res = e.compute(n)
+            k = kernel_row(n)
+            self.assertEqual(k[0], n)
+            self.assertEqual(k[1], res.peak, f"peak {n}")
+            self.assertEqual(k[2], res.steps, f"steps {n}")
+            self.assertEqual(k[3], res.peak_index, f"peak_index {n}")
+            self.assertEqual(k[4], res.odd_steps, f"odd {n}")
+            self.assertEqual(k[5], res.glide, f"glide {n}")
+            self.assertEqual(k[6], 0, f"flags {n}")  # all resolved
+
+    def test_guard_semantics(self):
+        e = CollatzEngine(max_steps=10)
+        res = e.compute(27)
+        k = kernel_row(27, 10)
+        self.assertFalse(res.resolved)
+        self.assertEqual(k[6], 1)          # FLAG_GUARD
+        self.assertEqual(k[2], 10)         # steps taken before the guard
+
+    def test_n_equals_one(self):
+        self.assertEqual(kernel_row(1), (1, 1, 0, 0, 0, 0, 0))
+
+    def test_probe_shape(self):
+        p = opencl_probe()
+        self.assertIn("available", p)
+        self.assertIn("reason", p)
+        self.assertTrue(p["kernel_ready"])
+
+
+class TestPacked(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="collatzlab-test-")
+
+    def test_pack_roundtrip(self):
+        rows = [kernel_row(n) for n in range(1, 50)]
+        blob = b"".join(PACKED.pack(*r) for r in rows)
+        back = list(PACKED.iter_unpack(blob))
+        self.assertEqual([tuple(r) for r in back], rows)
+
+    def test_bulk_pipeline_checksum_matches_standard(self):
+        packed = os.path.join(self.tmp, "scan.bin")
+        bulk_scan(packed, 1, 3000, backend="cpu", chunk=500)
+        bulk_db = os.path.join(self.tmp, "bulk.db")
+        info = bulk_import(bulk_db, packed, batch_rows=700)
+        self.assertEqual(info["rows"], 3000)
+
+        std_db = os.path.join(self.tmp, "std.db")
+        conn = open_db(std_db)
+        run_range(conn, 1, 3000, progress=False)
+        conn.close()
+        self.assertEqual(schema_checksum(open_db(bulk_db)),
+                         schema_checksum(open_db(std_db)))
+
+    def test_bulk_import_guard_rows(self):
+        packed = os.path.join(self.tmp, "guard.bin")
+        bulk_scan(packed, 25, 30, backend="cpu", max_steps=5)
+        db = os.path.join(self.tmp, "g.db")
+        bulk_import(db, packed)
+        row = open_db(db).execute(
+            "SELECT steps, guard_hit FROM sequences WHERE start = 27").fetchone()
+        self.assertIsNone(row["steps"])
+        self.assertEqual(row["guard_hit"], 1)
+
+    def test_unresolved_rows_carry_flags(self):
+        packed = os.path.join(self.tmp, "g2.bin")
+        bulk_scan(packed, 25, 32, backend="cpu", max_steps=5)
+        with open(packed, "rb") as fh:
+            data = fh.read()
+        rows = {r[0]: r for r in PACKED.iter_unpack(data)}
+        self.assertEqual(rows[27][6], 1)     # guard flag preserved in the file
+        self.assertEqual(rows[25][6], 1)     # 25 needs 23 steps - guarded too
+        self.assertEqual(rows[32][6], 0)     # 32 needs exactly 5 - resolved
+
+
+class TestCLIBulk(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="collatzlab-test-")
+
+    def _run(self, argv):
+        with contextlib.redirect_stdout(io.StringIO()) as out, \
+                contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(argv)
+        return code, out.getvalue()
+
+    def test_bulk_scan_import_cli(self):
+        packed = os.path.join(self.tmp, "s.bin")
+        code, out = self._run(["bulk-scan", "--start", "1", "--end", "1000",
+                               "--out", packed, "--backend", "cpu"])
+        self.assertEqual(code, 0)
+        self.assertIn("1,000 rows", out)
+        db = os.path.join(self.tmp, "b.db")
+        code, out = self._run(["bulk-import", packed, "--db", db])
+        self.assertEqual(code, 0)
+        self.assertIn("rows/s", out)
+
+    def test_bulk_bench_cli(self):
+        code, out = self._run(["bulk-bench", "--start", "1", "--end", "2000"])
+        self.assertEqual(code, 0)
+        self.assertIn("checksums identical: True", out)
+        self.assertIn("bulk-scan", out)
+
+    def test_opencl_backend_refused_without_device(self):
+        probe = opencl_probe()
+        if probe["available"]:
+            self.skipTest("OpenCL device present; refusal path not reachable")
+        packed = os.path.join(self.tmp, "x.bin")
+        with self.assertRaises(RuntimeError):
+            __import__("collatzlab.bulk", fromlist=["bulk_scan"]).bulk_scan(
+                packed, 1, 10, backend="opencl")
+
+
+if __name__ == "__main__":
+    unittest.main()

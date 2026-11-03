@@ -193,6 +193,32 @@ trajectory tails: ~195,000 starting numbers/second for sequential scans on
 this machine (Python 3.14), about 150x the original prototype. Scanning
 1..10^8 takes roughly 10 minutes; Ctrl+C commits and saves the resume point.
 
+### GPU-ready bulk pipeline (prototype)
+
+`bulk-scan` / `bulk-import` implement the pipeline a GPU run needs - the
+same code path with or without one:
+
+```sh
+collatzlab bulk-scan --start 1000000001 --end 1100000000 --out scan.bin   # kernel -> packed binary
+collatzlab bulk-import scan.bin --db collatz_lab.db                        # packed -> sqlite (fast)
+collatzlab bulk-bench --start 1000000001 --end 1005000000                  # measure + verify
+```
+
+* The OpenCL C kernel ships ready (`collatzlab/bulk.py`); `--backend auto`
+  uses the GPU when a device is present and an exact-semantics CPU fallback
+  otherwise. `collatzlab bulk-scan --backend opencl` fails loudly if the
+  device is missing.
+* Packed records are 36 bytes (start, peak, steps, peak index, odd, glide,
+  flags) with explicit guard/overflow flags; bulk-import streams them into
+  SQLite in large single-transaction batches.
+* Measured on this machine (CPU fallback for the kernel):
+  **bulk-import 569k rows/s** (~8x the standard write path), kernel stage
+  36k rows/s unaccelerated - exactly the stage a GPU replaces. Output is
+  verified checksum-identical to the standard scanner.
+
+To enable the GPU later: install an OpenCL stack (`opencl-mesa`/rusticl or
+AUR `opencl-amd`), then `bulk-scan --backend auto` picks it up.
+
 ### Shipped: the former "future work" list
 
 All four ideas previously listed here are now implemented:

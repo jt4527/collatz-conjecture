@@ -193,6 +193,33 @@ def build_parser():
     gp = sub.add_parser("gaps", help="list unlogged ranges (holes to re-scan)")
     gp.add_argument("--db", default=DEFAULT_DB)
     gp.set_defaults(func=cmd_gaps)
+
+    bs = sub.add_parser("bulk-scan",
+                        help="compute a range into a packed binary file "
+                             "(GPU-ready bulk pipeline)")
+    bs.add_argument("--start", type=int, required=True)
+    bs.add_argument("--end", type=int, required=True)
+    bs.add_argument("--out", required=True, help="packed .bin output path")
+    bs.add_argument("--backend", choices=["auto", "cpu", "opencl"],
+                    default="auto")
+    bs.add_argument("--max-steps", type=int, default=None)
+    bs.set_defaults(func=cmd_bulk_scan)
+
+    bi = sub.add_parser("bulk-import",
+                        help="stream a packed binary file into a database")
+    bi.add_argument("packed", help="packed file from bulk-scan")
+    bi.add_argument("--db", default=DEFAULT_DB)
+    bi.add_argument("--batch-rows", type=int, default=250_000)
+    bi.add_argument("--ignore-existing", action="store_true",
+                    help="keep existing rows (INSERT OR IGNORE)")
+    bi.set_defaults(func=cmd_bulk_import)
+
+    bb = sub.add_parser("bulk-bench",
+                        help="compare the bulk pipeline with the standard "
+                             "scanner (and verify identical output)")
+    bb.add_argument("--start", type=int, default=1)
+    bb.add_argument("--end", type=int, default=2_000_000)
+    bb.set_defaults(func=cmd_bulk_bench)
     return p
 def _run_scan(args, start: int) -> int:
     conn = open_db(args.db)
@@ -656,3 +683,75 @@ def cmd_gaps(args) -> int:
     for glo, ghi in gaps:
         print(f"  {glo:,} - {ghi:,}  ({ghi - glo + 1:,} numbers missing)")
     return 1
+
+
+def cmd_bulk_scan(args) -> int:
+    from .bulk import bulk_scan
+    if args.start < 1 or args.end < args.start:
+        print("error: invalid range", file=sys.stderr)
+        return 1
+    info = bulk_scan(args.out, args.start, args.end,
+                     backend=args.backend, max_steps=args.max_steps)
+    dev = f" on {info['device']}" if info["device"] else ""
+    print(f"bulk-scan[{info['backend']}{dev}]: {info['rows']:,} rows -> "
+          f"{info['path']} ({info['size'] / 1e6:,.1f} MB) in "
+          f"{info['elapsed']:.2f}s ({info['rate']:,.0f} rows/s)")
+    return 0
+
+
+def cmd_bulk_import(args) -> int:
+    from .bulk import bulk_import
+    if not os.path.exists(args.packed):
+        print(f"error: no such file: {args.packed}", file=sys.stderr)
+        return 1
+    info = bulk_import(args.db, args.packed, batch_rows=args.batch_rows,
+                       replace=not args.ignore_existing)
+    print(f"bulk-import: {info['rows']:,} rows -> {info['db']} in "
+          f"{info['elapsed']:.2f}s ({info['rate']:,.0f} rows/s)")
+    return 0
+
+
+def cmd_bulk_bench(args) -> int:
+    import tempfile
+    from .bulk import bulk_import, bulk_scan
+    from .runner import run_range
+    from .storage import open_db, schema_checksum
+    if args.start < 1 or args.end < args.start:
+        print("error: invalid range", file=sys.stderr)
+        return 1
+    n = args.end - args.start + 1
+    tmp = tempfile.mkdtemp(prefix="collatzlab-bulk-")
+    std_db = os.path.join(tmp, "standard.db")
+    bulk_db = os.path.join(tmp, "bulk.db")
+    packed = os.path.join(tmp, "scan.bin")
+
+    t0 = time.time()
+    conn = open_db(std_db)
+    run_range(conn, args.start, args.end, progress=False)
+    conn.close()
+    std_t = time.time() - t0
+
+    scan = bulk_scan(packed, args.start, args.end, backend="cpu")
+    imp = bulk_import(bulk_db, packed)
+    bulk_t = scan["elapsed"] + imp["elapsed"]
+
+    c_std = schema_checksum(open_db(std_db))
+    c_bulk = schema_checksum(open_db(bulk_db))
+    identical = c_std == c_bulk
+
+    print(f"bulk-bench: {n:,} numbers ({args.start:,} - {args.end:,})\n")
+    print(f"  standard scan (compute + insert) : {std_t:6.2f}s "
+          f"({n / std_t:,.0f} rows/s)")
+    print(f"  bulk-scan    (compute + pack)    : {scan['elapsed']:6.2f}s "
+          f"({scan['rate']:,.0f} rows/s)")
+    print(f"  bulk-import  (pack -> sqlite)    : {imp['elapsed']:6.2f}s "
+          f"({imp['rate']:,.0f} rows/s)")
+    print(f"  bulk pipeline total              : {bulk_t:6.2f}s "
+          f"({n / bulk_t:,.0f} rows/s)")
+    print(f"\n  output checksums identical: {identical}")
+    if not identical:
+        print("  VERIFICATION FAILED - pipelines disagree!")
+        return 1
+    print("  (once a GPU is available, only the bulk-scan stage accelerates -")
+    print("   the import stage is the same measured fast path)")
+    return 0
