@@ -9,6 +9,11 @@ Two analyses aimed at the *structure* behind glide behaviour:
 * :func:`terras_decay` - the Terras tail P(glide > k) fitted with geometric
   decay rates per window, compared against the standard *coin-flip model*
   (multipliers 3/2 and 1/2 with equal probability) simulated the same way.
+* :func:`tail_decomposition` - explains the heavier-than-model tail: the
+  glide tail is decomposed per residue class (n mod 2^r); each class's
+  excess over the coin-flip model is attributed exactly (contributions sum
+  to the aggregate excess), showing the tail is a mixture of per-class
+  geometrics with different rates.
 
 Fits are plain log-linear least squares on ln P(glide > k) vs k; all
 comparisons are empirical-vs-model (no literature constants are invented).
@@ -227,4 +232,139 @@ def terras_decay(engine: CollatzEngine, starts: List[int],
                  "rates": rates, "sample": n,
                  "median_emp": half_life(p_emp),
                  "median_model": half_life(p_model)},
+    }
+
+
+def tail_decomposition(engine: CollatzEngine, starts: List[int],
+                       k_max: int = 300, moduli=(4, 16, 256),
+                       k_points=(25, 50, 100)) -> Dict:
+    """Why the glide tail is heavier than the coin-flip model.
+
+    The tail P(glide > k) is decomposed by starting residue class
+    (n mod 2^r).  The aggregate is the class-weighted mixture of the
+    conditional survivals P(glide > k | class); the model excess at lag k
+    is *attributed* per class as w_c * (P(glide > k | c) - P_model(k)),
+    so class contributions sum exactly to the aggregate excess.  If the
+    per-class tails are near-geometric with different rates, the aggregate
+    is a mixture of geometrics - which is exactly what makes its tail
+    heavier than the single-rate model.
+    """
+    pairs = []
+    for s in starts:
+        if s < 2:
+            continue
+        g = engine.compute(s).glide
+        if g is not None:
+            pairs.append((s, g))
+    n = len(pairs)
+    if n == 0:
+        return {"name": "tail_decomposition", "title": "Tail decomposition",
+                "markdown": "_No sample available._", "data": {}}
+
+    ks = list(range(1, k_max + 1))
+    p_emp = [sum(1 for _, g in pairs if g > k) / n for k in ks]
+    p_model = _coin_flip_tail(k_max)
+
+    total_mean = sum(g for _, g in pairs) / n
+    total_var = sum((g - total_mean) ** 2 for _, g in pairs) / n
+
+    moduli = tuple(sorted(set(moduli)))
+    per_mod = []
+    for m in moduli:
+        hists: Dict[int, Dict[int, int]] = {}
+        for s, g in pairs:
+            h = hists.setdefault(s % m, {})
+            h[g] = h.get(g, 0) + 1
+        classes = {r: _stats_from_hist(h) for r, h in hists.items()}
+        between = sum((st["count"] / n) * (st["mean"] - total_mean) ** 2
+                      for st in classes.values())
+        per_mod.append({
+            "modulus": m,
+            "classes": classes,
+            "mean_sd": math.sqrt(between),
+            "heterogeneity": (between / total_var) if total_var > 0 else 0.0,
+        })
+    # exact per-class attribution of the model excess (finest modulus)
+    fine = per_mod[-1]["classes"]
+    k_points = [k for k in k_points if 1 <= k <= min(k_max, 160)]
+    if not k_points:
+        k_points = [min(k_max, 160)]
+    contrib = {}
+    for k in k_points:
+        rows = []
+        for r, st in fine.items():
+            w = st["count"] / n
+            p_c = st["tail"][k - 1][1]
+            rows.append({"class": r, "weight": w, "mean": st["mean"],
+                         "p": p_c,
+                         "contribution": w * (p_c - p_model[k - 1])})
+        rows.sort(key=lambda x: -x["contribution"])
+        contrib[k] = rows
+
+    rhos = sorted(st["rho"] for st in fine.values()
+                  if st.get("rho") is not None)
+    md = ["The glide tail is decomposed by starting residue class "
+          f"(n mod 2^r, sample of {n:,} starts). Each class's conditional "
+          "survival P(glide > k | class) is measured; the aggregate tail is "
+          "their weighted mixture. The coin-flip model excess at lag k is "
+          "attributed per class as w_c (P(glide > k | c) - P_model(k)) - "
+          "contributions sum exactly to the empirical excess.\n"]
+
+    md.append("**Heterogeneity by modulus** (variance of glide explained by "
+              "the residue class):\n")
+    md.append("| modulus | classes | sd of class means | heterogeneity R2 |")
+    md.append("|---:|---:|---:|---:|")
+    for e in per_mod:
+        md.append(f"| {e['modulus']} | {len(e['classes'])} | "
+                  f"{e['mean_sd']:.2f} | {e['heterogeneity']:.3f} |")
+
+    k0 = k_points[len(k_points) // 2]
+    md.append(f"\n**Top contributors to the tail excess at k = {k0}** "
+              f"(n mod {per_mod[-1]['modulus']}); positive = heavier than "
+              "the model:\n")
+    md.append("| class | count | mean glide | P(glide > k \\| class) | "
+              "contribution |")
+    md.append("|---:|---:|---:|---:|---:|")
+    top_rows = contrib[k0][:5]
+    pos_total = sum(r["contribution"] for r in contrib[k0]
+                    if r["contribution"] > 0) or 1.0
+    for r in top_rows:
+        md.append(f"| {r['class']} | {fine[r['class']]['count']} | "
+                  f"{r['mean']:.1f} | {r['p']:.4f} | "
+                  f"{r['contribution']:.5f} |")
+
+    md.append("\n**Excess attribution** (empirical vs model):\n")
+    md.append("| k | P(glide > k) empirical | model | excess | "
+              "sum of contributions |")
+    md.append("|---:|---:|---:|---:|---:|")
+    for k in k_points:
+        exc = p_emp[k - 1] - p_model[k - 1]
+        ssum = sum(r["contribution"] for r in contrib[k])
+        md.append(f"| {k} | {p_emp[k - 1]:.5f} | {p_model[k - 1]:.5f} | "
+                  f"{exc:+.5f} | {ssum:+.5f} |")
+
+    if rhos:
+        md.append(f"\n* Per-class fitted decay rates rho (n mod "
+                  f"{per_mod[-1]['modulus']}) span **{rhos[0]:.4f}** to "
+                  f"**{rhos[-1]:.4f}** (median "
+                  f"{rhos[len(rhos) // 2]:.4f}): each residue class decays "
+                  "close to geometrically at its own rate, so the aggregate "
+                  "is a *mixture of geometrics* - exactly the shape that "
+                  "produces a heavier-than-model tail.")
+    if top_rows:
+        best = top_rows[0]
+        md.append(f"* The heaviest class (n = {best['class']} mod "
+                  f"{per_mod[-1]['modulus']}) alone supplies "
+                  f"{100 * best['contribution'] / pos_total:.1f}% of the "
+                  f"positive excess at k = {k0}.")
+    md.append("* Class weights are w_c = count/n; with uniform starting "
+              "digits these approach 2^-r exactly.")
+
+    return {
+        "name": "tail_decomposition", "title": "Tail decomposition",
+        "markdown": "\n".join(md),
+        "data": {"sample": n, "ks": ks, "p_emp": p_emp, "p_model": p_model,
+                 "per_mod": per_mod, "contrib": contrib,
+                 "rho_min": rhos[0] if rhos else None,
+                 "rho_max": rhos[-1] if rhos else None},
     }

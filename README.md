@@ -167,6 +167,12 @@ engine (which carry extra fields) are preserved by the import.
 * **terras_decay** - Terras decay experiment: fitted decay rates per window
   for the empirical tail vs the *exact* coin-flip model curve (dynamic
   program, no simulation noise).
+* **tail_decomposition** - explains the terras_decay anomaly: the glide
+  tail decomposed per residue class (n mod 2^r), with the coin-flip model
+  excess attributed exactly per class (contributions sum to the total
+  excess). Finding: the tail is a *mixture of per-class geometrics*, and
+  the "all-ones low bits" classes (n = 255 mod 256, ...) dominate the
+  excess - see `reports/tail_decomposition.md`.
 * **syracuse** - odd-only (Syracuse) compression: halving-run lengths k and
   the geometric-mean multiplicative drift per odd step (heuristic value 3/4;
   drift < 1 is what makes trajectories collapse).
@@ -238,15 +244,18 @@ All four ideas previously listed here are now implemented:
 
 Ideas for what could come next:
 
-* GPU acceleration via OpenCL: the machine's AMD Polaris card is capable
-  (GPU Collatz runs are a proven technique) but needs an OpenCL setup
-  (rusticl or the legacy AMD stack); best paired with a bulk packed-binary
-  import path since the SQLite writer is the end-to-end bottleneck.
+* GPU acceleration via OpenCL: the bulk pipeline (`bulk-scan`/`bulk-import`)
+  is shipped and measured - all that remains is enabling the machine's AMD
+  Polaris card with an OpenCL stack (`sudo pacman -S opencl-mesa`, then
+  `bulk-scan --backend auto`); see "GPU-ready bulk pipeline" above.
 
 Shipped since: the **browser visualisation** is done - see "The web UI"
 above (`collatzlab serve`), **distributed scanning** is done - see
-below, and the **exponent/predictor experiments** are done (`glide_residue`
-and `terras_decay` sections; results in `reports/experiments.md`).
+below, the **exponent/predictor experiments** are done (`glide_residue`
+and `terras_decay` sections; results in `reports/experiments.md`), the
+**GPU-ready bulk pipeline** is done (see above), and the research
+follow-up **tail_decomposition** explains the terras tail anomaly
+(result in `reports/tail_decomposition.md`).
 
 ### Distributed scanning
 

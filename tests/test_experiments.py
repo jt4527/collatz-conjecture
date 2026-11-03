@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from collatzlab import cli  # noqa: E402
 from collatzlab.engine import CollatzEngine  # noqa: E402
 from collatzlab.experiments import (glide_residue,  # noqa: E402
+                                    tail_decomposition,
                                     terras_decay)
 from collatzlab.runner import run_range  # noqa: E402
 from collatzlab.storage import open_db  # noqa: E402
@@ -60,6 +61,39 @@ class TestExperiments(unittest.TestCase):
         # exact model anchor: half the walks die on the first (down) step
         self.assertAlmostEqual(d["p_model"][0], 0.5, places=12)
 
+    def test_tail_decomposition(self):
+        engine = CollatzEngine()
+        starts = list(range(2, 2002))
+        r = tail_decomposition(engine, starts, k_max=60, moduli=(4, 16),
+                               k_points=(10, 25, 50))
+        d = r["data"]
+        self.assertEqual(d["sample"], 2000)
+        self.assertEqual(len(d["p_emp"]), 60)
+        for entry in d["per_mod"]:
+            self.assertEqual(len(entry["classes"]), entry["modulus"])
+            self.assertGreaterEqual(entry["heterogeneity"], 0.0)
+            self.assertLessEqual(entry["heterogeneity"], 1.0)
+            for st in entry["classes"].values():
+                self.assertGreater(st["count"], 0)
+                self.assertGreater(st["mean"], 0)
+                if st["rho"] is not None:
+                    self.assertGreater(st["rho"], 0.0)
+                    self.assertLessEqual(st["rho"], 1.0)
+        # exact attribution: contributions sum to the empirical excess,
+        # and the class mixture reconstructs the empirical tail
+        self.assertTrue(all(k in d["contrib"] for k in (10, 25, 50)))
+        for k, rows in d["contrib"].items():
+            excess = d["p_emp"][k - 1] - d["p_model"][k - 1]
+            self.assertAlmostEqual(
+                sum(x["contribution"] for x in rows), excess, places=9)
+            self.assertAlmostEqual(
+                sum(x["weight"] * x["p"] for x in rows),
+                d["p_emp"][k - 1], places=9)
+            vals = [x["contribution"] for x in rows]
+            self.assertEqual(vals, sorted(vals, reverse=True))
+        self.assertIn("mixture of geometrics", r["markdown"])
+        self.assertIn("Excess attribution", r["markdown"])
+
     def test_model_is_exact_and_deterministic(self):
         engine = CollatzEngine()
         a = terras_decay(engine, list(range(2, 202)), k_max=40)["data"]["p_model"]
@@ -70,13 +104,15 @@ class TestExperiments(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
             code = cli.main(["stats", "--db", self.db,
-                             "--sections", "glide_residue,terras_decay",
+                             "--sections",
+                             "glide_residue,terras_decay,tail_decomposition",
                              "--sample", "500"])
         self.assertEqual(code, 0)
         out = buf.getvalue()
         self.assertIn("Glide vs residue class", out)
         self.assertIn("Terras decay", out)
         self.assertIn("coin-flip", out)
+        self.assertIn("Tail decomposition", out)
 
 
 if __name__ == "__main__":

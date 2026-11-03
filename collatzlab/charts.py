@@ -32,8 +32,8 @@ def generate_all(conn, results: List[Dict], outdir: str) -> List[str]:
     plt.style.use("dark_background")
     written: List[str] = []
     for fn in (_histogram, _champions, _delay_records, _peak_ratio, _benford,
-               _residue, _glide_residue, _terras, _glide_decay, _syracuse,
-               _scatter):
+               _residue, _glide_residue, _terras, _glide_decay, _tail_decomp,
+               _syracuse, _scatter):
         try:
             path = fn(plt, conn, data, outdir)
         except Exception:
@@ -202,6 +202,36 @@ def _glide_decay(plt, conn, data, outdir):
     ax.set_ylabel("fraction with glide > k (log scale)")
     ax.legend()
     return _save(plt, fig, outdir, "terras_decay.png")
+
+
+def _tail_decomp(plt, conn, data, outdir):
+    d = data.get("tail_decomposition", {})
+    per_mod = d.get("per_mod") or []
+    if not per_mod:
+        return None
+    entry = next((e for e in per_mod if e["modulus"] == 16), per_mod[0])
+    classes = entry["classes"]
+    fig, ax = plt.subplots(figsize=(10, 6))
+    for i, (r, st) in enumerate(sorted(classes.items())):
+        tail = st.get("tail") or []
+        if not tail:
+            continue
+        ax.plot([k for k, _ in tail], [max(p, 1e-6) for _, p in tail],
+                color=plt.cm.rainbow(i / max(1, len(classes) - 1)),
+                linewidth=1, alpha=0.65)
+    ks = d.get("ks") or []
+    if ks:
+        ax.plot(ks, [max(p, 1e-6) for p in d["p_emp"]], color="orange",
+                linewidth=2.5, label="empirical aggregate")
+        ax.plot(ks, [max(p, 1e-6) for p in d["p_model"]], color="cyan",
+                linewidth=2, linestyle="--", label="coin-flip model")
+    ax.set_yscale("log")
+    ax.set_title(f"Glide tail by residue class (n mod {entry['modulus']}): "
+                 "a mixture of geometrics around the model", fontsize=13)
+    ax.set_xlabel("k steps")
+    ax.set_ylabel("P(glide > k) (log scale)")
+    ax.legend()
+    return _save(plt, fig, outdir, "tail_decomposition.png")
 
 
 def _syracuse(plt, conn, data, outdir):
