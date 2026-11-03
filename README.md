@@ -201,12 +201,18 @@ engine (which carry extra fields) are preserved by the import.
   against the parameter-free envelope (151% of the normal reference -
   first-passage tails are right-skewed) - see
   `reports/champion_extremes.md`.
-* **class_walk_validation** - the combined model (M3): each residue class
-  contributes its exact forced step prefix (class bits fix the first r-1
-  directions) followed by the correlated walk. Aggregate fit reaches the
-  sampling-noise floor (8e-5); the per-class residual is position-level
-  residue information (a 2^r-state residue Markov chain would capture
-  it) - see `reports/class_walk_validation.md`.
+* **class_walk_validation** - the combined models (M3 + M4): each residue
+  class contributes its exact forced step prefix (class bits fix the first
+  r-1 directions) followed by the correlated walk (M3), and the residue
+  automaton walk (M4) makes the map mod 2^r a Markov chain (odd states map
+  to 3v+1 - immediately even, so the parity correlation *emerges*; even
+  states halve with a Bernoulli(1/2) fresh top bit) with the glide as its
+  killed first-passage walk. All aggregates sit at the sampling-noise
+  floor; *per-class*, M3 leaves a 38x larger residual than M4 (0.0114 ->
+  0.0003), and M4 resolves exactly the spread M3 cannot (class 255: model
+  0.397 vs empirical 0.384 at P(glide > 50); classes 191/127/159: 0.222
+  vs ~0.217) - see `reports/class_walk_validation.md` and
+  `reports/prior_art.md` for the literature context.
 * **syracuse** - odd-only (Syracuse) compression: halving-run lengths k and
   the geometric-mean multiplicative drift per odd step (heuristic value 3/4;
   drift < 1 is what makes trajectories collapse).

@@ -14,6 +14,7 @@ from collatzlab.engine import CollatzEngine  # noqa: E402
 from collatzlab.experiments import (_cf_convergents, _class_prefix,  # noqa: E402
                                     _class_tail, _coin_flip_tail,
                                     _markov_tail, _norm_ppf,
+                                    _residue_tail,
                                     _tail_moments,
                                     _walk_tail,
                                     champion_extremes,
@@ -192,6 +193,25 @@ class TestExperiments(unittest.TestCase):
         # n = 3 mod 4: odd -> U, then forced D
         self.assertEqual(_class_prefix(3, 3), ["U", "D"])
 
+    def test_residue_tail_automaton(self):
+        ln_up, ln_dn = math.log(3.0), -math.log(2.0)
+        # even start state: first step is D -> dies at k=1
+        t = _residue_tail(0, 2, ln_up, ln_dn, 6)
+        self.assertEqual(t, [0.0] * 6)
+        t = _residue_tail(254, 8, ln_up, ln_dn, 6)
+        self.assertEqual(t, [0.0] * 6)
+        # odd start: survives the first up-step
+        t = _residue_tail(1, 1, ln_up, ln_dn, 3)
+        # hand-checked r=1 chain: U (alive), U+D survives, dies to 0.5
+        self.assertAlmostEqual(t[0], 1.0, places=12)
+        self.assertAlmostEqual(t[1], 1.0, places=12)
+        self.assertAlmostEqual(t[2], 0.5, places=12)
+        # class 255 mod 2^8: forced prefix UDUDUDU, all positive position
+        t = _residue_tail(255, 8, ln_up, ln_dn, 12)
+        self.assertAlmostEqual(t[6], 1.0, places=12)   # alive through 7
+        for a, b in zip(t, t[1:]):
+            self.assertGreaterEqual(a + 1e-12, b)
+
     def test_class_walk_validation(self):
         engine = CollatzEngine()
         starts = list(range(2, 2002))
@@ -207,11 +227,17 @@ class TestExperiments(unittest.TestCase):
                 self.assertEqual(x["prefix"][0], "D")
                 self.assertEqual(x["emp"][0], 0.0)   # even: glide = 1
                 self.assertEqual(x["m3"][0], 0.0)
+                self.assertEqual(x["m4"][0], 0.0)    # automaton: dies
             else:
                 self.assertEqual(x["prefix"][0], "U")
+                self.assertAlmostEqual(x["m4"][0], 1.0, places=12)
         self.assertGreaterEqual(d["mae_m2"], 0.0)
         self.assertGreaterEqual(d["mae_m3"], 0.0)
+        self.assertGreaterEqual(d["mae_m4"], 0.0)
+        self.assertGreaterEqual(d["mae_m3_class"], 0.0)
+        self.assertGreaterEqual(d["mae_m4_class"], 0.0)
         self.assertIn("M3", r["markdown"])
+        self.assertIn("M4", r["markdown"])
         self.assertIn("forced prefix", r["markdown"])
 
     def test_walk_tail_equals_coin_flip(self):

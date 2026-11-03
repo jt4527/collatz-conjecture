@@ -9,7 +9,11 @@ collatz_state.json
 collatz/
 
 # generated artifacts (regenerate with `collatzlab report`)
-reports/
+reports/collatz_report.md
+reports/collatz_checkpoint.md
+reports/experiments.md
+reports/charts/
+reports/*.log
 *.png
 
 # python noise

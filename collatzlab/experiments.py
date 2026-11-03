@@ -689,6 +689,47 @@ def _norm_ppf(p: float) -> float:
             (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1.0))
 
 
+def _residue_tail(start_c: int, r: int, ln_up: float, ln_dn: float,
+                  k_max: int) -> List[float]:
+    """Exact killed-walk survival on the residue automaton mod 2^r (M4).
+
+    States are residues v mod 2^r.  Odd v -> (3v+1) mod 2^r (an up-step;
+    the image is even, so the parity forcing - up never repeats - emerges
+    from the chain itself).  Even v -> v/2 with the unknown top bit drawn
+    fresh Bernoulli(1/2), which is exactly right for starts uniform within
+    the class's higher bits.  The walk dies when its log-position dips
+    below 0; position at (step k, j up-steps) = j*ln_up + (k-j)*ln_dn,
+    shared across states.  Alive mass encodes past survival.
+    """
+    mask = (1 << r) - 1
+    half = 1 << (r - 1)
+    size = k_max + 2
+    cur = [[0.0] * size for _ in range(1 << r)]
+    cur[start_c & mask][0] = 1.0
+    out: List[float] = []
+    for k in range(1, k_max + 1):
+        nxt = [[0.0] * size for _ in range(1 << r)]
+        for v in range(1 << r):
+            row = cur[v]
+            if v & 1:
+                tgt = nxt[(3 * v + 1) & mask]
+                for j in range(k):
+                    if row[j]:
+                        tgt[j + 1] += row[j]
+            else:
+                h = v >> 1
+                t0, t1 = nxt[h], nxt[h | half]
+                for j in range(k):
+                    p = row[j]
+                    if p and (j * ln_up + (k - 1 - j) * ln_dn
+                              + ln_dn) >= 0.0:
+                        t0[j] += 0.5 * p
+                        t1[j] += 0.5 * p
+        cur = nxt
+        out.append(sum(map(sum, cur)))
+    return out
+
+
 def _class_prefix(c: int, r: int) -> List[str]:
     """Forced direction prefix ('U'/'D') of the first r-1 raw steps.
 
@@ -895,7 +936,8 @@ def champion_extremes(conn, sample_limit: int = 10_000_000,
 
 def class_walk_validation(engine: CollatzEngine, starts: List[int],
                           k_max: int = 300, mod: int = 256) -> Dict:
-    """The class-conditioned correlated walk (M3) - the combined model.
+    """The class-conditioned correlated walk (M3) and the residue
+    automaton walk (M4) - the combined models.
 
     walk_validation showed the correlated walk (up-steps never repeat)
     fits the glide tail to ~4e-4; tail_decomposition showed the residual
@@ -945,12 +987,20 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
 
     t2 = _markov_tail(ln_up, ln_dn, q_up, k_max)      # M2 flat aggregate
     t3 = [0.0] * k_max                                # M3 class mixture
+    t4 = [0.0] * k_max                                # M4 automaton mixture
+
+    def _mae(a, b):
+        return sum(abs(a[k] - b[k]) for k in range(k_use)) / k_use
+
+    mae3_cls: List[float] = []
+    mae4_cls: List[float] = []
     rows = []
     for c, glides in sorted(dec.items()):
         n_c = len(glides)
         w = n_c / total
         tail_c = _class_tail(_class_prefix(c, r_bits), ln_up, ln_dn,
                              q_up, k_max)
+        auto_c = _residue_tail(c, r_bits, ln_up, ln_dn, k_max)
         hist: Dict[int, int] = {}
         for g in glides:
             hist[g] = hist.get(g, 0) + 1
@@ -961,13 +1011,13 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
             emp_c[k - 1] = run / n_c
         for i in range(k_max):
             t3[i] += w * tail_c[i]
+            t4[i] += w * auto_c[i]
+        mae3_cls.append(_mae(emp_c, tail_c))
+        mae4_cls.append(_mae(emp_c, auto_c))
         rows.append({"class": c, "count": n_c, "weight": w,
                      "mean": sum(glides) / n_c,
-                     "emp": emp_c, "m3": tail_c,
+                     "emp": emp_c, "m3": tail_c, "m4": auto_c,
                      "prefix": "".join(_class_prefix(c, r_bits))})
-
-    def _mae(a, b):
-        return sum(abs(a[k] - b[k]) for k in range(k_use)) / k_use
 
     emp_all = [0.0] * k_max
     run = 0
@@ -981,14 +1031,23 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
 
     mae_m2 = _mae(emp_all, t2)
     mae_m3 = _mae(emp_all, t3)
+    mae_m4 = _mae(emp_all, t4)
+    mae3_c = sum(mae3_cls) / len(mae3_cls) if mae3_cls else 0.0
+    mae4_c = sum(mae4_cls) / len(mae4_cls) if mae4_cls else 0.0
     k0 = 50 if k_max >= 50 else k_max
     top_rows = sorted(rows, key=lambda x: -x["mean"])[:5]
 
-    md = ["The class-conditioned correlated walk (M3): every residue "
-          f"class c = n mod {mod} contributes its *exact* forced step "
-          "prefix (the class bits determine the first "
+    md = ["The class-conditioned correlated walk (M3) and the residue "
+          "automaton walk (M4): every residue class c = n mod "
+          f"{mod} contributes its *exact* forced step prefix (the class "
+          "bits determine the first "
           f"{r_bits - 1} directions) followed by the correlated walk "
-          "(up-steps never repeat). This combines walk_validation's "
+          "(up-steps never repeat). M4 goes one step further: the map "
+          f"mod 2^{r_bits} is a Markov chain (odd states map to "
+          "3v+1 - immediately even, so the parity correlation *emerges* "
+          "from the chain; even states halve with the unknown top bit "
+          "drawn Bernoulli(1/2)), and the glide is the chain's killed "
+          "first-passage walk. Together these combine walk_validation's "
           "correlation with tail_decomposition's residue structure.\n"]
 
     md.append("**Aggregate fit** (tail MAE vs empirical, k = 1.."
@@ -997,41 +1056,58 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
     md.append("|---|---:|")
     md.append(f"| M2 correlated (flat) | {mae_m2:.5f} |")
     md.append(f"| M3 class mixture | {mae_m3:.5f} |")
-    if mae_m2 > 0:
-        md.append(f"\n* M3 improves on M2 by a factor "
-                  f"**{mae_m2 / mae_m3:.1f}x**" if mae_m3 > 0 else
-                  "\n* M3 fits exactly")
+    md.append(f"| M4 residue automaton | {mae_m4:.5f} |")
+
+    md.append(f"\n**Per-class fit** (mean tail MAE across the {mod} "
+              "classes):\n")
+    md.append("| model | per-class tail MAE |")
+    md.append("|---|---:|")
+    md.append(f"| M3 class mixture | {mae3_c:.5f} |")
+    md.append(f"| M4 residue automaton | {mae4_c:.5f} |")
+    if mae3_c > 0:
+        md.append(f"\n* M4 improves the per-class fit by "
+                  f"**{mae3_c / mae4_c:.1f}x**" if mae4_c > 0 else
+                  "\n* M4 fits per-class exactly")
 
     md.append(f"\n**Heaviest classes** (top 5 by mean glide, n mod "
               f"{mod}; P(glide > {k0})):\n")
     md.append("| class | forced prefix | count | mean | empirical | "
-              "M2 flat | M3 class |")
-    md.append("|---:|---|---:|---:|---:|---:|---:|")
+              "M2 flat | M3 class | M4 auto |")
+    md.append("|---:|---|---:|---:|---:|---:|---:|---:|")
     for x in top_rows:
         md.append(f"| {x['class']} | `{x['prefix']}` | {x['count']} | "
                   f"{x['mean']:.1f} | {x['emp'][k0 - 1]:.4f} | "
-                  f"{t2[k0 - 1]:.4f} | {x['m3'][k0 - 1]:.4f} |")
+                  f"{t2[k0 - 1]:.4f} | {x['m3'][k0 - 1]:.4f} | "
+                  f"{x['m4'][k0 - 1]:.4f} |")
 
-    md.append("\n* Class weights are empirical (count/n); the M3 mixture "
-              "reconstructs the aggregate by construction.")
+    md.append("\n* Class weights are empirical (count/n); the M3/M4 "
+              "mixtures reconstruct the aggregate by construction.")
     md.append("* Even classes die at step 1 (forced prefix `D` -> glide "
               "= 1): half the classes are deterministic, which is most of "
               "why the flat iid walks misfit.")
-    md.append("* If M3's residual is at sampling noise (~1/sqrt(n)), the "
+    md.append("* M4 carries the *residual* position-level residue "
+              "information that M3 cannot: after the forced prefix the "
+              "state is still a known residue, and its future transitions "
+              "stay class-dependent (e.g. class 255's prefix ends in a "
+              "state whose next halving lands on another odd residue more "
+              "often).")
+    md.append("* If M4's residual is at sampling noise (~1/sqrt(n)), the "
               "correlation + residue effects fully explain the glide "
               "distribution - closing the arc of terras_decay -> "
-              "tail_decomposition -> walk_validation -> this.")
+              "tail_decomposition -> walk_validation -> M3/M4.")
 
     return {
         "name": "class_walk_validation",
-        "title": "Class-conditioned walk (M3)",
+        "title": "Class-conditioned walk (M3) + residue automaton (M4)",
         "markdown": "\n".join(md),
         "data": {"sample": total, "mod": mod, "k_max": k_max,
                  "k_use": k_use, "k0": k0,
                  "step_law": {"p_up": p_up, "q_up": q_up,
                               "ln_up": ln_up, "ln_dn": ln_dn},
-                 "emp": emp_all, "m2": t2, "m3": t3,
-                 "rows": rows, "mae_m2": mae_m2, "mae_m3": mae_m3},
+                 "emp": emp_all, "m2": t2, "m3": t3, "m4": t4,
+                 "rows": rows, "mae_m2": mae_m2, "mae_m3": mae_m3,
+                 "mae_m4": mae_m4, "mae_m3_class": mae3_c,
+                 "mae_m4_class": mae4_c},
     }
 
 
