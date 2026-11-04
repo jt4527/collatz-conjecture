@@ -89,7 +89,10 @@ def build_parser():
                          "glide_residue,terras,terras_decay,syracuse,"
                          "tail_decomposition,cycle_nearmiss,cycle_theory,"
                          "walk_validation,champion_extremes,"
-                         "class_walk_validation or 'all'")
+                         "class_walk_validation,residue_spectrum,"
+                         "class_walk_population or 'all'"
+                         " (class_walk_population is a full-table scan,"
+                         " opt-in by name only)")
     sa.add_argument("--sample", type=int, default=20_000,
                     help="sample size for trajectory-based sections")
     sa.add_argument("--seed", type=int, default=42)
@@ -385,6 +388,9 @@ def _collect_sections(conn, sections_arg, sample, seed):
                     engine = CollatzEngine()
                     starts = statsmod.sample_starts(conn, sample, seed)
                 results.append(statsmod.SAMPLED_SECTIONS[name](engine, starts))
+            elif name in statsmod.HYBRID_SECTIONS:
+                # full-scan sections: never part of 'all', opt-in by name
+                results.append(statsmod.HYBRID_SECTIONS[name](conn))
             else:
                 print(f"warning: unknown section '{name}' skipped",
                       file=sys.stderr)

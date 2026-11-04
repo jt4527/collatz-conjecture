@@ -218,6 +218,23 @@ engine (which carry extra fields) are preserved by the import.
   0.397 vs empirical 0.384 at P(glide > 50); classes 191/127/159: 0.222
   vs ~0.217) - see `reports/class_walk_validation.md` and
   `reports/prior_art.md` for the literature context.
+* **residue_spectrum** - the M4 chain's spectrum & walk memory. The
+  centered parity autocorrelation is *exactly* a(k) = (-1/2)^k (one-line
+  proof: E[g_{k+1} | g_k] = -g_k/2 - parity forcing + fresh-bit model),
+  the stationary up-rate reproduces the Terras 1/3, unconditioned mixing
+  takes 21 steps, and the surviving walk's per-step up-fraction is
+  tracked by M4 to 2e-4 where the flat law errs ~0.10. The heavy classes
+  turn out to be the long **UDU... alternators** (each U-D pair multiplies
+  by 3/2 - an upward ramp; class 255 alternates exactly past the prefix)
+  - see `reports/residue_spectrum.md`.
+* **class_walk_population** - the M3/M4 validation against **population**
+  aggregates over all 4.77e9 rows with recorded glide (exact empirical
+  tails - no sampling noise, so the residual is *pure model error*):
+  per-class M3 = 1.16e-2 vs **M4 = 8.1e-7 (14,000x better)**; aggregate
+  M4 = 2.2e-7, and the heaviest-class tails match the population truth
+  to 4 decimals. Full-table scan, run explicitly
+  (`--sections class_walk_population`), never part of 'all' - see
+  `reports/class_walk_population.md`.
 * **syracuse** - odd-only (Syracuse) compression: halving-run lengths k and
   the geometric-mean multiplicative drift per odd step (heuristic value 3/4;
   drift < 1 is what makes trajectories collapse).

@@ -11,21 +11,26 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from collatzlab import cli  # noqa: E402
 from collatzlab.engine import CollatzEngine  # noqa: E402
-from collatzlab.experiments import (_cf_convergents, _class_prefix,  # noqa: E402
+from collatzlab.experiments import (_cf_convergents, _chain_autocorr,  # noqa: E402
+                                    _chain_mixing, _chain_stationary,
+                                    _class_prefix,
                                     _class_tail, _coin_flip_tail,
                                     _markov_tail, _norm_ppf,
+                                    _residue_chain, _residue_dp,
                                     _residue_tail,
                                     _tail_moments,
                                     _walk_tail,
                                     champion_extremes,
+                                    class_walk_population,
                                     class_walk_validation,
                                     cycle_nearmiss,
                                     cycle_theory,
                                     glide_residue,
+                                    residue_spectrum,
                                     tail_decomposition, terras_decay,
                                     walk_validation)
 from collatzlab.runner import run_range  # noqa: E402
-from collatzlab.storage import open_db  # noqa: E402
+from collatzlab.storage import open_db, open_db_read  # noqa: E402
 
 
 class TestExperiments(unittest.TestCase):
@@ -239,6 +244,106 @@ class TestExperiments(unittest.TestCase):
         self.assertIn("M3", r["markdown"])
         self.assertIn("M4", r["markdown"])
         self.assertIn("forced prefix", r["markdown"])
+
+    def test_class_population(self):
+        # tiny DB via the runner -> population experiment on exact rows
+        with tempfile.TemporaryDirectory() as td:
+            db = os.path.join(td, "pop.db")
+            conn = open_db(db)
+            run_range(conn, 2, 1201, progress=False)
+            conn.close()
+            conn = open_db_read(db)
+            r = class_walk_population(conn, k_max=60, mod=16,
+                                      step_sample=200)
+            conn.close()
+        d = r["data"]
+        self.assertEqual(d["sample"], 1200)
+        self.assertTrue(d["population"])
+        self.assertEqual(d["mod"], 16)
+        self.assertAlmostEqual(sum(x["weight"] for x in d["rows"]), 1.0,
+                               places=9)
+        for x in d["rows"]:
+            self.assertGreater(x["count"], 0)
+            if x["class"] % 2 == 0:
+                self.assertEqual(x["emp"][0], 0.0)   # even: glide = 1
+                self.assertEqual(x["m4"][0], 0.0)
+            else:
+                self.assertAlmostEqual(x["m4"][0], 1.0, places=12)
+        self.assertGreaterEqual(d["mae_m2"], 0.0)
+        self.assertGreaterEqual(d["mae_m4_class"], 0.0)
+        # population step-law cross-check: odd/steps ratio from the DB
+        # must agree with the trajectory-sample estimate
+        self.assertAlmostEqual(d["step_law"]["pop_p_up"],
+                               d["step_law"]["p_up"], delta=0.02)
+        self.assertGreater(d["step_law"]["pop_p_up"], 0.2)
+        self.assertLess(d["step_law"]["pop_p_up"], 0.5)
+        self.assertIn("population", r["markdown"])
+
+    def test_residue_chain_spectrum(self):
+        for r in (2, 3):
+            trans = _residue_chain(r)
+            self.assertEqual(len(trans), 1 << r)
+            for v, edges in enumerate(trans):
+                self.assertAlmostEqual(sum(pr for _, pr in edges), 1.0,
+                                       places=12)
+                for w, _ in edges:
+                    self.assertTrue(0 <= w < (1 << r))
+                if v & 1:                       # parity forcing: odd -> even
+                    self.assertEqual(len(edges), 1)
+                    self.assertEqual(edges[0][0] & 1, 0)
+            pi = _chain_stationary(trans)
+            self.assertAlmostEqual(sum(pi), 1.0, places=9)
+            self.assertTrue(all(p >= 0.0 for p in pi))
+            pi_odd = sum(pi[v] for v in range(1 << r) if v & 1)
+            self.assertAlmostEqual(pi_odd, 1.0 / 3.0, places=6)  # Terras
+            auto = _chain_autocorr(trans, pi, 6)
+            self.assertAlmostEqual(auto[0], 1.0, places=12)
+            self.assertTrue(all(abs(a) <= 1.0 + 1e-12 for a in auto))
+            self.assertGreater(_chain_mixing(trans, pi), 0)
+        # hand-derived r=2 anchors: pi = (1/3, 1/6, 1/3, 1/6), a(1) = -1/2
+        trans = _residue_chain(2)
+        pi = _chain_stationary(trans)
+        for got, want in zip(pi, (1 / 3, 1 / 6, 1 / 3, 1 / 6)):
+            self.assertAlmostEqual(got, want, places=9)
+        self.assertAlmostEqual(_chain_autocorr(trans, pi, 2)[1], -0.5,
+                               places=9)
+        # the exact law: a(k) = (-1/2)^k for every r >= 2
+        for r in (2, 3, 8):
+            trans = _residue_chain(r)
+            pi = _chain_stationary(trans)
+            for k, a in enumerate(_chain_autocorr(trans, pi, 12)):
+                self.assertAlmostEqual(a, (-0.5) ** k, places=12)
+
+    def test_residue_dp_profile(self):
+        ln_up, ln_dn = math.log(3.0), -math.log(2.0)
+        tail, prof = _residue_dp(255, 8, ln_up, ln_dn, 10)
+        # forced prefix UDUDUDU: the profile is deterministic through it
+        self.assertEqual(prof[:7], [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0])
+        self.assertEqual(tail, _residue_tail(255, 8, ln_up, ln_dn, 10))
+        tail, prof = _residue_dp(254, 8, ln_up, ln_dn, 5)
+        self.assertEqual(prof[0], 0.0)          # even: first step is D
+        self.assertEqual(tail, [0.0] * 5)
+
+    def test_residue_spectrum(self):
+        engine = CollatzEngine()
+        starts = list(range(2, 4002))
+        r = residue_spectrum(engine, starts, mod=16, k_max=20, k_lags=5)
+        d = r["data"]
+        self.assertEqual(d["sample"], 4000)
+        self.assertAlmostEqual(d["chain"]["autocorr"][0], 1.0, places=12)
+        self.assertGreater(d["chain"]["mixing"], 0)
+        self.assertAlmostEqual(d["chain"]["pi_odd"], 1.0 / 3.0, places=6)
+        self.assertGreaterEqual(d["mae_m4_pp"], 0.0)
+        self.assertGreaterEqual(d["mae_flat_pp"], 0.0)
+        rows = {x["class"]: x for x in d["rows"]}
+        self.assertIn(15, rows)                  # heaviest class mod 16
+        x = rows[15]
+        self.assertEqual(x["emp"][:5], [1.0, 0.0, 1.0, 0.0, 1.0])
+        self.assertEqual(x["flat"][:3], [1.0, 0.0, 1.0])   # prefix only
+        self.assertEqual(x["m4"][:5], [1.0, 0.0, 1.0, 0.0, 1.0])
+        self.assertTrue(all(y["class"] % 2 == 1 for y in d["rows"]))
+        self.assertIn("Part A", r["markdown"])
+        self.assertIn("Part B", r["markdown"])
 
     def test_walk_tail_equals_coin_flip(self):
         # the generalized walk DP must reproduce the exact coin-flip model

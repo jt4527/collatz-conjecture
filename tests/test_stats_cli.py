@@ -132,6 +132,30 @@ class TestCLI(StatsFixture):
         self.assertIn("# Collatz (3n+1) analysis report", text)
         self.assertIn("Terras statistics", text)
 
+    def test_new_sections_dispatch(self):
+        import collatzlab.stats as statsmod
+        from collatzlab.experiments import class_walk_population as cwp
+        # exercise the hybrid dispatch with a cheap mod/k_max (the default
+        # mod=256 DP costs minutes regardless of DB size)
+        orig = statsmod.HYBRID_SECTIONS["class_walk_population"]
+        statsmod.HYBRID_SECTIONS["class_walk_population"] = \
+            lambda conn: cwp(conn, mod=16, k_max=30)
+        try:
+            code, out = self._run(["stats", "--db", self.db,
+                                   "--sections",
+                                   "class_walk_population,"
+                                   "residue_spectrum"])
+            self.assertEqual(code, 0)
+            self.assertIn("Population walk validation", out)
+            self.assertIn("Residue automaton spectrum", out)
+        finally:
+            statsmod.HYBRID_SECTIONS["class_walk_population"] = orig
+        # and 'all' never triggers the full-table scan
+        code, out = self._run(["stats", "--db", self.db,
+                               "--sections", "all"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("Population walk validation", out)
+
     def test_import_export_roundtrip(self):
         src = os.path.join(self.tmp, "a.csv")
         dst_db = os.path.join(self.tmp, "b.db")

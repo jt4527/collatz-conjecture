@@ -82,13 +82,25 @@
 ## To resume (Nov 4 agenda)
 * **Paper track** (see "Paper track" above + reports/prior_art.md):
   1. Simons/de Weger gap equations -> extend `cycle_theory` (theory
-     section of the paper).
-  2. Full-DB 5e9 rerun of the M3/M4 validation (headline experiment:
-     replace the 2M sample with population aggregates via SQL).
-  3. Spectrum/mixing analysis of the residue automaton (the eigenvalue
-     side of M4; predicted vs measured per-class rho).
-  4. Literature review (human-led) to pin the novelty boundary -
-     especially Tremblay's generalized-mappings series vs our M4.
+     section of the paper) - WITH the user after their reading.
+  2. Full-DB 5e9 rerun of the M3/M4 validation - DONE
+     (`class_walk_population`, opt-in full-scan section; report
+     reports/class_walk_population.md).  Headline: over the 4.77e9 rows
+     with recorded glide (the 232M legacy CSV rows lack glide), the
+     empirical tails are EXACT, so the fit is pure model error:
+     per-class M3 = 1.16e-2 vs M4 = 8.1e-7 (14,000x), aggregate M4 =
+     2.15e-7; heaviest-class tails match population truth to 4 decimals
+     (255: 0.3965 vs 0.3965).  Note: population odd/steps ratio
+     0.33236 covers full trajectories vs the pre-glide step law's
+     0.33335 - a scope difference, not a discrepancy.
+  3. Spectrum/mixing analysis of the residue automaton - DONE
+     (`residue_spectrum`): a(k) = (-1/2)^k exactly (provable in one
+     line), Terras 1/3 stationary rate, mixing in 21 steps, M4 tracks
+     the surviving walk's up-profile to 2e-4 vs flat ~0.10, and the
+     mechanism is concrete: heavy classes = long UDU alternators (each
+     U-D pair is a x3/2 upward ramp). Report reports/residue_spectrum.md.
+  4. Literature review (human-led) - user reading Tremblay, then
+     Simons & de Weger.
 * Optional pipeline work: overlap import+scan in the bulk pipeline
   (import ~420k rows/s is the bound; overlap could reach ~570k rows/s);
   regenerate the full 5e9 report in background

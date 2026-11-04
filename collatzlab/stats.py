@@ -18,9 +18,11 @@ import sqlite3
 from typing import Dict, List
 
 from .engine import CollatzEngine
-from .experiments import (champion_extremes, class_walk_validation,  # noqa: F401
+from .experiments import (champion_extremes, class_walk_population,  # noqa: F401
+                          class_walk_validation,
                           cycle_nearmiss, cycle_theory,
                           glide_residue,
+                          residue_spectrum,
                           tail_decomposition, terras_decay,
                           walk_validation)
 from .storage import _row_count, _sample_clause, start_bounds
@@ -627,6 +629,12 @@ SAMPLED_SECTIONS = {
     "cycle_theory": cycle_theory,
     "walk_validation": walk_validation,
     "class_walk_validation": class_walk_validation,
+    "residue_spectrum": residue_spectrum,
+}
+# Full-scan sections: named explicitly only (they read every logged row,
+# so they are deliberately excluded from the default "all" set).
+HYBRID_SECTIONS = {
+    "class_walk_population": class_walk_population,
 }
 
 

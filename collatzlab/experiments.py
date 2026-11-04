@@ -21,10 +21,11 @@ comparisons are empirical-vs-model (no literature constants are invented).
 from __future__ import annotations
 
 import math
+import random
 from typing import Dict, List, Optional, Tuple
 
 from .engine import CollatzEngine
-from .storage import _row_count, _sample_clause
+from .storage import _row_count, _sample_clause, start_bounds
 
 LOG_3_2 = math.log(3.0 / 2.0)
 LOG_1_2 = math.log(0.5)
@@ -689,9 +690,9 @@ def _norm_ppf(p: float) -> float:
             (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1.0))
 
 
-def _residue_tail(start_c: int, r: int, ln_up: float, ln_dn: float,
-                  k_max: int) -> List[float]:
-    """Exact killed-walk survival on the residue automaton mod 2^r (M4).
+def _residue_dp(start_c: int, r: int, ln_up: float, ln_dn: float,
+                k_max: int) -> Tuple[List[float], List[float]]:
+    """Killed-walk survival + up-fraction profile on the residue automaton.
 
     States are residues v mod 2^r.  Odd v -> (3v+1) mod 2^r (an up-step;
     the image is even, so the parity forcing - up never repeats - emerges
@@ -700,6 +701,11 @@ def _residue_tail(start_c: int, r: int, ln_up: float, ln_dn: float,
     the class's higher bits.  The walk dies when its log-position dips
     below 0; position at (step k, j up-steps) = j*ln_up + (k-j)*ln_dn,
     shared across states.  Alive mass encodes past survival.
+
+    Returns ``(tail, profile)`` where tail[k-1] = P(tau > k) and
+    profile[k-1] = P(up at step k | alive at step k-1) - the latter is
+    the surviving walk's direction bias per step (mass in odd states,
+    since those are exactly the states that take an up-step next).
     """
     mask = (1 << r) - 1
     half = 1 << (r - 1)
@@ -707,7 +713,17 @@ def _residue_tail(start_c: int, r: int, ln_up: float, ln_dn: float,
     cur = [[0.0] * size for _ in range(1 << r)]
     cur[start_c & mask][0] = 1.0
     out: List[float] = []
+    prof: List[float] = []
     for k in range(1, k_max + 1):
+        alive = up = 0.0
+        for v in range(1 << r):
+            for j in range(k):
+                p = cur[v][j]
+                if p:
+                    alive += p
+                    if v & 1:
+                        up += p
+        prof.append(up / alive if alive else 0.0)
         nxt = [[0.0] * size for _ in range(1 << r)]
         for v in range(1 << r):
             row = cur[v]
@@ -727,7 +743,13 @@ def _residue_tail(start_c: int, r: int, ln_up: float, ln_dn: float,
                         t1[j] += 0.5 * p
         cur = nxt
         out.append(sum(map(sum, cur)))
-    return out
+    return out, prof
+
+
+def _residue_tail(start_c: int, r: int, ln_up: float, ln_dn: float,
+                  k_max: int) -> List[float]:
+    """Survival tail of the residue-automaton walk (M4); see _residue_dp."""
+    return _residue_dp(start_c, r, ln_up, ln_dn, k_max)[0]
 
 
 def _class_prefix(c: int, r: int) -> List[str]:
@@ -1050,20 +1072,54 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
           "first-passage walk. Together these combine walk_validation's "
           "correlation with tail_decomposition's residue structure.\n"]
 
+    md += _class_walk_markdown(
+        verdict="If M4's residual is at sampling noise (~1/sqrt(n)), the "
+                "correlation + residue effects fully explain the glide "
+                "distribution - closing the arc of terras_decay -> "
+                "tail_decomposition -> walk_validation -> M3/M4.",
+        mod=mod, r_bits=r_bits, k_use=k_use, k0=k0,
+        mae_m2=mae_m2, mae_m3=mae_m3, mae_m4=mae_m4,
+        mae3_c=mae3_c, mae4_c=mae4_c, t2=t2, top_rows=top_rows)
+
+    return {
+        "name": "class_walk_validation",
+        "title": "Class-conditioned walk (M3) + residue automaton (M4)",
+        "markdown": "\n".join(md),
+        "data": {"sample": total, "mod": mod, "k_max": k_max,
+                 "k_use": k_use, "k0": k0,
+                 "step_law": {"p_up": p_up, "q_up": q_up,
+                              "ln_up": ln_up, "ln_dn": ln_dn},
+                 "emp": emp_all, "m2": t2, "m3": t3, "m4": t4,
+                 "rows": rows, "mae_m2": mae_m2, "mae_m3": mae_m3,
+                 "mae_m4": mae_m4, "mae_m3_class": mae3_c,
+                 "mae_m4_class": mae4_c},
+    }
+
+
+def _class_walk_markdown(*, verdict: str, mod: int, r_bits: int,
+                         k_use: int, k0: int, mae_m2: float, mae_m3: float,
+                         mae_m4: float, mae3_c: float, mae4_c: float,
+                         t2: List[float], top_rows: List[Dict]
+                         ) -> List[str]:
+    """Shared M2/M3/M4 comparison tables (sample and population runs)."""
+    def _fmt(x: float) -> str:
+        return f"{x:.2e}" if x < 1e-4 else f"{x:.5f}"
+
+    md: List[str] = []
     md.append("**Aggregate fit** (tail MAE vs empirical, k = 1.."
               f"{k_use}):\n")
     md.append("| model | weighted tail MAE |")
     md.append("|---|---:|")
-    md.append(f"| M2 correlated (flat) | {mae_m2:.5f} |")
-    md.append(f"| M3 class mixture | {mae_m3:.5f} |")
-    md.append(f"| M4 residue automaton | {mae_m4:.5f} |")
+    md.append(f"| M2 correlated (flat) | {_fmt(mae_m2)} |")
+    md.append(f"| M3 class mixture | {_fmt(mae_m3)} |")
+    md.append(f"| M4 residue automaton | {_fmt(mae_m4)} |")
 
     md.append(f"\n**Per-class fit** (mean tail MAE across the {mod} "
               "classes):\n")
     md.append("| model | per-class tail MAE |")
     md.append("|---|---:|")
-    md.append(f"| M3 class mixture | {mae3_c:.5f} |")
-    md.append(f"| M4 residue automaton | {mae4_c:.5f} |")
+    md.append(f"| M3 class mixture | {_fmt(mae3_c)} |")
+    md.append(f"| M4 residue automaton | {_fmt(mae4_c)} |")
     if mae3_c > 0:
         md.append(f"\n* M4 improves the per-class fit by "
                   f"**{mae3_c / mae4_c:.1f}x**" if mae4_c > 0 else
@@ -1091,23 +1147,463 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
               "stay class-dependent (e.g. class 255's prefix ends in a "
               "state whose next halving lands on another odd residue more "
               "often).")
-    md.append("* If M4's residual is at sampling noise (~1/sqrt(n)), the "
-              "correlation + residue effects fully explain the glide "
-              "distribution - closing the arc of terras_decay -> "
-              "tail_decomposition -> walk_validation -> M3/M4.")
+    md.append("* " + verdict)
+    return md
+
+
+def class_walk_population(conn, k_max: int = 160, mod: int = 256,
+                          step_sample: int = 200_000,
+                          seed: int = 42) -> Dict:
+    """Population rerun of the M3/M4 validation over the full database.
+
+    Empirical per-class glide tails come from SQL over every logged row
+    (exact population aggregates - no sampling noise); the step law is
+    measured from a uniform trajectory sample because the database stores
+    no directions (p_up is cross-checked against the population
+    odd_steps/steps ratio).  Full scan - run explicitly, never as part of
+    the default section set.
+    """
+    r_bits = max(1, mod.bit_length() - 1)
+    k_use = min(k_max, 160)
+    k0 = 50 if k_max >= 50 else k_max
+    hist: Dict[int, Dict[int, int]] = {}
+    pop_odd = pop_steps = 0
+    for c, g, n, so, st in conn.execute(
+            "SELECT start % ?, glide, COUNT(*), SUM(odd_steps), SUM(steps)"
+            "  FROM sequences WHERE glide IS NOT NULL"
+            " GROUP BY start % ?, glide", (mod, mod)):
+        hist.setdefault(c, {})[g] = n
+        pop_odd += so or 0
+        pop_steps += st or 0
+    total = sum(sum(h.values()) for h in hist.values())
+    if total == 0:
+        return {"name": "class_walk_population",
+                "title": "Population walk validation (M3+M4)",
+                "markdown": "_No rows available._", "data": {}}
+    pop_p_up = pop_odd / pop_steps if pop_steps else 0.0
+
+    # step law from a uniform trajectory sample (the DB has no directions)
+    lo, hi = start_bounds(conn)
+    rng = random.Random(seed)
+    lo = max(2, lo or 2)
+    ups: List[float] = []
+    dns: List[float] = []
+    du = dd = 0
+    pool = range(lo, (hi or lo) + 1)
+    for s in rng.sample(pool, min(step_sample, len(pool))):
+        v = s
+        prev = None
+        while v >= s and v != 1:
+            if v & 1:
+                ups.append(math.log((3 * v + 1) / v))
+                if prev == "D":
+                    du += 1
+                prev = "U"
+                v = 3 * v + 1
+            else:
+                dns.append(-math.log(2.0))
+                if prev == "D":
+                    dd += 1
+                prev = "D"
+                v >>= 1
+    if not ups or not dns:
+        return {"name": "class_walk_population",
+                "title": "Population walk validation (M3+M4)",
+                "markdown": "_No step law available._", "data": {}}
+    p_up = len(ups) / (len(ups) + len(dns))
+    ln_up = sum(ups) / len(ups)
+    ln_dn = sum(dns) / len(dns)
+    q_up = du / (du + dd) if (du + dd) else p_up
+
+
+    t2 = _markov_tail(ln_up, ln_dn, q_up, k_max)
+    t3 = [0.0] * k_max
+    t4 = [0.0] * k_max
+
+    def _mae(a, b):
+        return sum(abs(a[k] - b[k]) for k in range(k_use)) / k_use
+
+    mae3_cls: List[float] = []
+    mae4_cls: List[float] = []
+    rows = []
+    for c in sorted(hist):
+        h = hist[c]
+        n_c = sum(h.values())
+        w = n_c / total
+        tail_c = _class_tail(_class_prefix(c, r_bits), ln_up, ln_dn,
+                             q_up, k_max)
+        auto_c = _residue_tail(c, r_bits, ln_up, ln_dn, k_max)
+        emp_c = [sum(n for g, n in h.items() if g > k) / n_c
+                 for k in range(1, k_max + 1)]
+        for i in range(k_max):
+            t3[i] += w * tail_c[i]
+            t4[i] += w * auto_c[i]
+        mae3_cls.append(_mae(emp_c, tail_c))
+        mae4_cls.append(_mae(emp_c, auto_c))
+        rows.append({"class": c, "count": n_c, "weight": w,
+                     "mean": sum(g * n for g, n in h.items()) / n_c,
+                     "emp": emp_c, "m3": tail_c, "m4": auto_c,
+                     "prefix": "".join(_class_prefix(c, r_bits))})
+
+    emp_all = [sum(n for h in hist.values() for g, n in h.items() if g > k)
+               / total for k in range(1, k_max + 1)]
+    mae_m2 = _mae(emp_all, t2)
+    mae_m3 = _mae(emp_all, t3)
+    mae_m4 = _mae(emp_all, t4)
+    mae3_c = sum(mae3_cls) / len(mae3_cls) if mae3_cls else 0.0
+    mae4_c = sum(mae4_cls) / len(mae4_cls) if mae4_cls else 0.0
+    top_rows = sorted(rows, key=lambda x: -x["mean"])[:5]
+
+    md = ["The class-conditioned correlated walk (M3) and the residue "
+          "automaton walk (M4), validated against **population** "
+          f"aggregates: the empirical columns below come from all "
+          f"{total:,} logged trajectories with recorded glide (exact - "
+          "no sampling noise; the 232M-row legacy CSV import has no "
+          "glide column and is excluded), and the models are driven by "
+          "the step law measured from a "
+          f"{min(step_sample, len(pool)):,}-trajectory sample.  The "
+          f"population odd/steps ratio {pop_p_up:.6f} covers *full* "
+          "trajectories while the model's step law covers the pre-glide "
+          f"walk (p_up = {p_up:.6f}) - the small systematic gap between "
+          "them is that scope difference.\n"]
+    md += _class_walk_markdown(
+        verdict=("At population scale there is no sampling noise to hide "
+                 "in: the residual is *pure model error* - chiefly the "
+                 "Bernoulli(1/2) fresh-top-bit approximation in M4."),
+        mod=mod, r_bits=r_bits, k_use=k_use, k0=k0,
+        mae_m2=mae_m2, mae_m3=mae_m3, mae_m4=mae_m4,
+        mae3_c=mae3_c, mae4_c=mae4_c, t2=t2, top_rows=top_rows)
 
     return {
-        "name": "class_walk_validation",
-        "title": "Class-conditioned walk (M3) + residue automaton (M4)",
+        "name": "class_walk_population",
+        "title": "Population walk validation (M3+M4 vs every logged row)",
         "markdown": "\n".join(md),
-        "data": {"sample": total, "mod": mod, "k_max": k_max,
-                 "k_use": k_use, "k0": k0,
+        "data": {"sample": total, "population": True,
+                 "mod": mod, "k_max": k_max, "k_use": k_use, "k0": k0,
                  "step_law": {"p_up": p_up, "q_up": q_up,
-                              "ln_up": ln_up, "ln_dn": ln_dn},
+                              "ln_up": ln_up, "ln_dn": ln_dn,
+                              "pop_p_up": pop_p_up,
+                              "step_sample": min(step_sample, len(pool))},
                  "emp": emp_all, "m2": t2, "m3": t3, "m4": t4,
                  "rows": rows, "mae_m2": mae_m2, "mae_m3": mae_m3,
                  "mae_m4": mae_m4, "mae_m3_class": mae3_c,
                  "mae_m4_class": mae4_c},
+    }
+
+
+def _residue_chain(r: int) -> List[List[Tuple[int, float]]]:
+    """Transition list of the residue automaton mod 2^r.
+
+    Odd v -> (3v+1) mod 2^r with probability 1 (the image is even, so the
+    parity forcing emerges from the chain).  Even v -> v/2 with the unknown
+    top bit drawn Bernoulli(1/2): successors (v>>1) and (v>>1)|2^(r-1).
+    """
+    mask = (1 << r) - 1
+    half = 1 << (r - 1)
+    trans: List[List[Tuple[int, float]]] = []
+    for v in range(1 << r):
+        if v & 1:
+            trans.append([((3 * v + 1) & mask, 1.0)])
+        else:
+            h = v >> 1
+            trans.append([(h, 0.5), (h | half, 0.5)])
+    return trans
+
+
+def _chain_stationary(trans: List[List[Tuple[int, float]]],
+                      tol: float = 1e-13,
+                      max_iter: int = 100_000) -> List[float]:
+    """Stationary distribution of the chain (iteration from uniform)."""
+    n = len(trans)
+    p = [1.0 / n] * n
+    for _ in range(max_iter):
+        nxt = [0.0] * n
+        for v, edges in enumerate(trans):
+            for w, pr in edges:
+                nxt[w] += p[v] * pr
+        if max(abs(a - b) for a, b in zip(nxt, p)) < tol:
+            return nxt
+        p = nxt
+    return p
+
+
+def _chain_autocorr(trans: List[List[Tuple[int, float]]],
+                    pi: List[float], k_max: int) -> List[float]:
+    """Centered parity autocorrelation a(k) of the chain at stationarity.
+
+    f(v) = +1 if v odd (an up-step leaves v) else -1; with mu = E[f] and
+    g = f - mu, a(k) = E[g(V_0) g(V_k)] / E[g(V_0)^2] along the stationary
+    chain - the direction-process memory that the flat models discard
+    (a(0) = 1, decaying to 0 as the chain mixes).
+    """
+    n = len(trans)
+    f = [1.0 if v & 1 else -1.0 for v in range(n)]
+    mu = sum(pi[v] * f[v] for v in range(n))
+    g = [x - mu for x in f]
+    var = sum(pi[v] * g[v] * g[v] for v in range(n))
+    gk = g[:]
+    out = []
+    for _ in range(k_max + 1):
+        out.append(sum(pi[v] * g[v] * gk[v] for v in range(n)) / var)
+        nxt = [0.0] * n
+        for v, edges in enumerate(trans):
+            for w, pr in edges:
+                nxt[v] += pr * gk[w]        # (P gk)(v)
+        gk = nxt
+    return out
+
+
+def _chain_mixing(trans: List[List[Tuple[int, float]]],
+                  pi: List[float], eps: float = 0.01,
+                  max_iter: int = 1000) -> int:
+    """First k where every delta_v P^k is within eps (TV) of stationary."""
+    n = len(trans)
+    dists = [[1.0 if i == v else 0.0 for i in range(n)] for v in range(n)]
+    for k in range(1, max_iter + 1):
+        nxt_d = [[0.0] * n for _ in range(n)]
+        for i in range(n):
+            row = dists[i]
+            for v, edges in enumerate(trans):
+                if row[v]:
+                    for w, pr in edges:
+                        nxt_d[i][w] += row[v] * pr
+        dists = nxt_d
+        worst = max(0.5 * sum(abs(dists[v][i] - pi[i]) for i in range(n))
+                    for v in range(n))
+        if worst < eps:
+            return k
+    return max_iter
+
+
+def residue_spectrum(engine: CollatzEngine, starts: List[int],
+                     mod: int = 256, k_max: int = 40,
+                     k_lags: int = 12) -> Dict:
+    """Spectrum/mixing analysis of the residue automaton (M4's chain).
+
+    Two questions, one per part:
+
+    * **Part A - the chain**: how much direction-process memory does the
+      residue chain carry?  The parity autocorrelation a(k) under
+      stationarity and the mixing time answer this: the flat models
+      assume none beyond the forced prefix.
+    * **Part B - the mechanism**: the *surviving* walk's per-step
+      up-fraction P(U at step k | alive at step k-1), empirical vs the
+      flat law (forced prefix then constant p_up) vs the M4 automaton.
+      Survivorship keeps the class bias alive far beyond the unconditioned
+      mixing time - which is exactly what M4's per-class tails capture.
+    """
+    r_bits = max(1, mod.bit_length() - 1)
+    trans = _residue_chain(r_bits)
+    pi = _chain_stationary(trans)
+    auto = _chain_autocorr(trans, pi, k_lags)
+    k_mix = _chain_mixing(trans, pi)
+    pi_odd = sum(pi[v] for v in range(1 << r_bits) if v & 1)
+
+    alive = [[0] * (k_max + 1) for _ in range(mod)]
+    up = [[0] * (k_max + 1) for _ in range(mod)]
+    n_cls = [0] * mod
+    sum_g = [0] * mod
+    ups: List[float] = []
+    dns: List[float] = []
+    du = dd = 0
+    total = 0
+    lad_max = k_max + k_lags
+    lad_sum = [0.0] * (k_lags + 1)
+    lad_cnt = [0] * (k_lags + 1)
+    for s in starts:
+        if s < 2:
+            continue
+        c = s % mod
+        total += 1
+        n_cls[c] += 1
+        v = s
+        k = 0
+        prev = None
+        g = 0
+        dirs: List[float] = []
+        while v >= s and v != 1:
+            k += 1
+            g = k
+            is_up = bool(v & 1)
+            if k <= k_max:
+                alive[c][k] += 1
+                if is_up:
+                    up[c][k] += 1
+            if k <= lad_max:
+                dirs.append(1.0 if is_up else -1.0)
+            if is_up:
+                ups.append(math.log((3 * v + 1) / v))
+                if prev == "D":
+                    du += 1
+                prev = "U"
+                v = 3 * v + 1
+            else:
+                dns.append(-math.log(2.0))
+                if prev == "D":
+                    dd += 1
+                prev = "D"
+                v >>= 1
+        sum_g[c] += g
+        for m in range(1, min(k_lags, len(dirs) - 1) + 1):
+            acc = 0.0
+            for i in range(len(dirs) - m):
+                acc += dirs[i] * dirs[i + m]
+            lad_sum[m] += acc
+            lad_cnt[m] += len(dirs) - m
+    if total == 0 or not ups or not dns:
+        return {"name": "residue_spectrum",
+                "title": "Residue automaton spectrum & walk memory",
+                "markdown": "_No sample available._", "data": {}}
+    p_up = len(ups) / (len(ups) + len(dns))
+    ln_up = sum(ups) / len(ups)
+    ln_dn = sum(dns) / len(dns)
+    q_up = du / (du + dd) if (du + dd) else p_up
+    mu_f = (len(ups) - len(dns)) / (len(ups) + len(dns))
+    a_emp = [1.0]
+    for m in range(1, k_lags + 1):
+        if lad_cnt[m]:
+            em = lad_sum[m] / lad_cnt[m]
+            a_emp.append((em - mu_f * mu_f) / (1.0 - mu_f * mu_f))
+        else:
+            a_emp.append(0.0)
+
+
+    # per-class profiles: empirical vs flat (prefix then constant p_up)
+    # vs the M4 automaton
+    rows = []
+    for c in sorted(range(mod), key=lambda c: -(sum_g[c] / n_cls[c])
+                    if n_cls[c] else 0.0):
+        if n_cls[c] == 0 or c % 2 == 0:
+            continue
+        pref = _class_prefix(c, r_bits)
+        flat = [(1.0 if pref[k - 1] == "U" else 0.0)
+                if k <= len(pref) else p_up for k in range(1, k_max + 1)]
+        m4 = _residue_dp(c, r_bits, ln_up, ln_dn, k_max)[1]
+        emp = [(up[c][k] / alive[c][k]) if alive[c][k] else 0.0
+               for k in range(1, k_max + 1)]
+
+        def _pmae(prof, lo):
+            num = den = 0
+            for k in range(lo, k_max + 1):
+                if alive[c][k]:
+                    num += abs(emp[k - 1] - prof[k - 1])
+                    den += 1
+            return num / den if den else 0.0
+
+        rows.append({"class": c, "count": n_cls[c],
+                     "mean": sum_g[c] / n_cls[c],
+                     "emp": emp, "flat": flat, "m4": m4,
+                     "alive_end": alive[c][k_max],
+                     "mae_flat": _pmae(flat, 1), "mae_m4": _pmae(m4, 1),
+                     "mae_flat_pp": _pmae(flat, r_bits),
+                     "mae_m4_pp": _pmae(m4, r_bits)})
+    top_rows = rows[:5]
+
+    def _avg(key):
+        vals = [x[key] for x in rows]
+        return sum(vals) / len(vals) if vals else 0.0
+
+    md = ["The residue automaton mod 2^"
+          f"{r_bits} as a Markov chain (odd states map to 3v+1 - "
+          "immediately even; even states halve with a Bernoulli(1/2) "
+          "fresh top bit). Part A measures the chain's direction-process "
+          "memory; Part B checks the *surviving* walk's per-step "
+          f"up-fraction against the {total:,}-start sample.\n"]
+
+    md.append("**Part A - chain memory** (centered parity autocorrelation; "
+              "the chain law is exactly a(k) = (-1/2)^k):\n")
+    md.append("| k | chain a(k) | (-1/2)^k | empirical |")
+    md.append("|---:|---:|---:|---:|")
+    for k, a in enumerate(auto):
+        md.append(f"| {k} | {a:+.4f} | {(-0.5) ** k:+.4f} | "
+                  f"{a_emp[k]:+.4f} |")
+    md.append("\n* The closed form holds *exactly* in the automaton: "
+              "E[g_{k+1} | g_k] = -g_k/2 because P(U|U)=0 (exact parity "
+              "forcing) and P(U|D)=1/2 (the fresh-bit model) - the whole "
+              "correlation ladder is fixed by the lag-1 coefficient.  The "
+              "empirical column pools pairs from surviving trajectory "
+              "segments (non-stationary, survivorship-conditioned): the "
+              "least-conditioned lags land near the law (a(2) = +0.25), "
+              "odd lags run more negative, and deep lags plateau near "
+              "-0.08 - that plateau is the trajectory *boundary "
+              "constraint* (a survivor must net-drift upward), not chain "
+              "memory.")
+    md.append(f"* Stationary up-rate (mass on odd states): "
+              f"**{pi_odd:.6f}** vs measured p_up {p_up:.6f} - the chain "
+              "reproduces the Terras 1/3 up-rate.")
+    md.append(f"* Unconditioned mixing: every starting residue reaches "
+              f"TV < 0.01 of stationarity within **k = {k_mix}** steps - "
+              "direction memory is short-ranged without the killing "
+              "barrier.")
+
+    md.append(f"\n**Part B - surviving walk's up-fraction** "
+              f"(P(U at step k | alive at step k-1), classes by mean "
+              "glide):\n")
+    md.append("| k | " + " | ".join(
+        f"emp {x['class']} / flat / M4" for x in top_rows[:3]) + " |")
+    md.append("|---:|" + "---:|" * min(3, len(top_rows)))
+    for k in range(1, 11):
+        cells = []
+        for x in top_rows[:3]:
+            cells.append(f"{x['emp'][k - 1]:.3f} / {x['flat'][k - 1]:.3f}"
+                         f" / {x['m4'][k - 1]:.3f}")
+        md.append(f"| {k} | " + " | ".join(cells) + " |")
+
+    md.append(f"\n**Profile fit** (MAE over k = 1..{k_max}; post-prefix "
+              f"over k = {r_bits}..{k_max}; endpoint column = "
+              f"P(U at step {k_max})):\n")
+    md.append("| class | n | mean glide | flat MAE | M4 MAE | flat/M4 "
+              f"MAE post-prefix | emp / flat / M4 at k={k_max} | alive "
+              f"at {k_max} |")
+    md.append("|---:|---:|---:|---:|---:|---:|---:|---:|")
+    for x in top_rows:
+        md.append(f"| {x['class']} | {x['count']} | {x['mean']:.1f} | "
+                  f"{x['mae_flat']:.4f} | {x['mae_m4']:.4f} | "
+                  f"{x['mae_flat_pp']:.4f} / {x['mae_m4_pp']:.4f} | "
+                  f"{x['emp'][k_max - 1]:.3f} / {x['flat'][k_max - 1]:.3f}"
+                  f" / {x['m4'][k_max - 1]:.3f} | {x['alive_end']} |")
+    md.append(f"| *all odd classes* | - | - | {_avg('mae_flat'):.4f} | "
+              f"{_avg('mae_m4'):.4f} | {_avg('mae_flat_pp'):.4f} / "
+              f"{_avg('mae_m4_pp'):.4f} | - | - |")
+
+    md.append("\n* a(1) < 0 is the parity forcing in correlation form: "
+              "an up-step is *always* followed by a down-step.")
+    md.append("* The class structure lives in the *early* post-prefix "
+              "profile, and it has a concrete form: the heavy classes are "
+              "the long **UDU... alternators**.  Each U-D pair multiplies "
+              "the value by 3/2 > 1, so an alternating run is an upward "
+              "ramp; class 255's empirical profile stays exactly "
+              "1/0/1/0 past the prefix where the flat law breaks at k = "
+              + str(r_bits) + " (see Part B table).  These early "
+              "differences *compound* into the per-class tail constants "
+              "- the quasi-stationary survivorship effect behind class "
+              "255's 120x tail.  By k = " + str(k_max) + " the surviving "
+              "walk's up-rate has nearly equilibrated (near - not at - "
+              "the unconditioned 1/3) with only small class residuals, "
+              "which M4 still resolves where the flat law cannot.")
+    md.append("* This is exactly the information M4 folds into its "
+              "per-class tails (the 38x residual closure in "
+              "class_walk_validation).")
+    md.append("* Even classes die at step 1 and are excluded from Part "
+              "B; their prefix `D` fixes everything.")
+
+    return {
+        "name": "residue_spectrum",
+        "title": "Residue automaton spectrum & walk memory",
+        "markdown": "\n".join(md),
+        "data": {"sample": total, "mod": mod, "k_max": k_max,
+                 "k_lags": k_lags,
+                 "chain": {"autocorr": auto, "mixing": k_mix,
+                           "pi_odd": pi_odd},
+                 "ladder": {"emp": a_emp,
+                            "law": [(-0.5) ** m
+                                    for m in range(k_lags + 1)]},
+                 "step_law": {"p_up": p_up, "q_up": q_up,
+                              "ln_up": ln_up, "ln_dn": ln_dn},
+                 "rows": rows,
+                 "mae_flat": _avg("mae_flat"), "mae_m4": _avg("mae_m4"),
+                 "mae_flat_pp": _avg("mae_flat_pp"),
+                 "mae_m4_pp": _avg("mae_m4_pp")},
     }
 
 
