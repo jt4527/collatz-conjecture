@@ -46,14 +46,47 @@ here was verified live on 2026-11-03.
   m >= 92; also a model of the "cautionary + verified code" style.
 
 ## Markov-chain / automaton framing (direct prior art for M4)
-- Robert Tremblay, "Generalized 3x+1 Mappings: convergence and
-  divergence" (2019-2020) — https://arxiv.org/abs/1910.11798 — includes
-  a "distribution function F(k)" section; closest predecessor of our
-  automaton walk. MUST be engaged and distinguished in the review.
-- Robert Tremblay, "Generalized 3x+1 Mappings: counting cycles"
-  (2019-2021) — https://arxiv.org/abs/1909.00213
-- Tremblay, "Generalized 3x+1 Mappings: Markov Chains and Ergodic
-  Theory" (survey) — https://numbertheory.org/pdfs/survey.pdf
+- K. R. Matthews, "Generalized (3x+1) mappings: Markov chains and
+  ergodic theory" (6 May 2011; zbMATH DE 851470) - THE closest prior
+  art to M4.  Working access: CiteSeerX PDF
+  https://citeseerx.ist.psu.edu/document?repid=rep1&type=pdf&doi=10.1.1.422.5054
+  (verified working) or MaRDI metadata
+  https://portal.mardi4nfdi.de/wiki/Generalized_%5C(3x%2B1%5C)_mappings:_Markov_chains_and_ergodic_theory
+  (the numbertheory.org/pdfs/ URL may return auth errors).
+- Matthews' companion project page (loads fine, is itself a compact
+  survey of the Q_T(m) construction with worked examples):
+  http://www.numbertheory.org/keith/markov_matrix.html
+- The Matthews lineage (all Acta Arith., free via IMPAN):
+  * K. R. Matthews & A. M. Watts, "A generalization of Hasse's
+    generalization of the Syracuse algorithm", Acta Arith. 43 (1984)
+    167-175.
+  * K. R. Matthews & A. M. Watts, "A Markov approach to the generalized
+    Syracuse algorithm", Acta Arith. 45 (1985) 29-42.
+  * G. M. Leigh, "A Markov process underlying the generalized Syracuse
+    algorithm", Acta Arith. 46 (1986) 125-143.
+  * R. Buttsworth & K. Matthews, "On some Markov matrices arising from
+    the generalized Collatz mapping", Acta Arith. 55 (1990) 43-57 -
+    https://doi.org/10.4064/aa-55-1-43-57 (free CC-BY).
+  * H. Moller, "Uber Hasses Verallgemeinerung des Syracuse-Algorithmus
+    (Kakutanis Problem)", Acta Arith. 34 (1978) 219-226 (the d-branched
+    origin).
+  * G. Venturini, Stud. Appl. Math. 86 (1992) 185-218; K. R. Matthews,
+    "Some Borel measures associated with the generalized Collatz
+    mapping", Colloq. Math. 63 (1992) 191-202.
+- J. C. Lagarias & A. Kontorovich, "Stochastic models for the 3x+1 and
+  5x+1 problems and related problems" - arXiv:0910.1944 - the modern
+  stochastic-models reference (rigorously analyzable models yielding
+  heuristic predictions).  MUST be read against our M0/M1/M2 walk
+  validation - check whether any of their models include the
+  parity-forcing correlation (up never repeats).
+- Also locate: "The 3x+1 problem: Two stochastic models" and
+  "Averaging structure in the 3x+1 problem" (both in the Matthews /
+  Lagarias citation web; see the MaRDI pages above for links).
+- Robert Tremblay's arXiv pair (separate from Matthews' survey - do not
+  conflate): "Generalized 3x+1 Mappings: counting cycles" (2019-2021,
+  arXiv:1909.00213) and "Generalized 3x+1 Mappings: convergence and
+  divergence" (2019-2020, arXiv:1910.11798, has a "distribution
+  function F(k)" section).
 
 ## Control map (falsifiability direction)
 - Eric Roosendaal, "3x-1 Problem" —
@@ -66,8 +99,18 @@ here was verified live on 2026-11-03.
    literature for prior residue-class glide results.
 2. Correlated-walk DP (parity forcing) validated at 10^9 scale vs the
    Terras coin-flip baseline (30x error reduction).
-3. The M4 residue-automaton walk: exactness claim + per-class residual
-   closure (the 255-vs-191 spread) — distinguish from Tremblay.
+3. The M4 residue-automaton walk: the CHAIN FAMILY is Matthews' Q_T(m)
+   construction (his p_ij(m)/d class-counting over mod md is exactly
+   our Bernoulli(1/2) fresh-top-bit chain for m = 2^r, up to his
+   compressed step convention) - so do NOT claim the residue chain.
+   Our additions to check against his papers: the KILLED first-passage
+   use for glide tails (his chains are un-killed occupation
+   frequencies), the exact (−1/2)^k direction-autocorrelation law
+   (his "strongly-mixing property" is qualitative), the per-class
+   glide-tail closure at population scale (8e-7), and the
+   UDU-alternator mechanism.  His "limiting frequencies of divergent
+   trajectories in congruence classes" is the closest flavour to our
+   per-class analysis.
 4. Near-returns limited by log2(3) convergent gaps — the mechanism is
    elementary; present as an observation unless review finds novelty.
 5. The 5x10^9 verified dataset is a *statistics* dataset, NOT a

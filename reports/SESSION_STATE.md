@@ -67,8 +67,8 @@
   the full-DB 5x10^9 rerun are the remaining technical pieces.
 * reports/prior_art.md holds the verified literature reading list
   (Terras 1976, Krasikov-Lagarias, Tao 2022, Eliahou, Simons/de Weger,
-  Hercher 2023, Tremblay generalized-mappings series - the closest prior
-  art to M4 - plus the novelty map the review must check).
+  Hercher 2023, Matthews "Markov chains and ergodic theory" 2011 +
+  the Matthews/Watts/Leigh lineage - the closest prior art to M4 - plus the novelty map the review must check).
 * Human-led next: literature review to pin the novelty boundary.
 2. **Lower bounds on non-trivial cycles** - second priority.
    Verified context: Eliahou 1993 (lengths >= 17,087,915 for Min > 2^40),
@@ -99,8 +99,11 @@
      the surviving walk's up-profile to 2e-4 vs flat ~0.10, and the
      mechanism is concrete: heavy classes = long UDU alternators (each
      U-D pair is a x3/2 upward ramp). Report reports/residue_spectrum.md.
-  4. Literature review (human-led) - user reading Tremblay, then
-     Simons & de Weger.
+  4. Literature review (human-led) - user reading K. R. Matthews
+     ("Generalized (3x+1) mappings: Markov chains and ergodic theory",
+     2011 - corrected attribution, it is NOT Tremblay), then Simons &
+     de Weger.  Next priority: Lagarias & Kontorovich arXiv:0910.1944
+     (stochastic models) vs our M0/M1/M2.
 * Optional pipeline work: overlap import+scan in the bulk pipeline
   (import ~420k rows/s is the bound; overlap could reach ~570k rows/s);
   regenerate the full 5e9 report in background
