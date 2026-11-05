@@ -269,13 +269,16 @@ same code path with or without one:
 ```sh
 collatzlab bulk-scan --start 1000000001 --end 1100000000 --out scan.bin   # kernel -> packed binary
 collatzlab bulk-import scan.bin --db collatz_lab.db                        # packed -> sqlite (fast)
+collatzlab bulk-pipeline --db collatz_lab.db --start 1000000001 --end 1100000000  # both stages overlapped
 collatzlab bulk-bench --start 1000000001 --end 1005000000                  # measure + verify
 ```
 
 * The OpenCL C kernel ships ready (`collatzlab/bulk.py`); `--backend auto`
   uses the GPU when a device is present and an exact-semantics CPU fallback
   otherwise. `collatzlab bulk-scan --backend opencl` fails loudly if the
-  device is missing.
+  device is missing. Note: `pyopencl` lives in the `collatz/` venv - run
+  GPU work under `./collatz/bin/python`, or `auto` silently uses the CPU
+  fallback.
 * Packed records are 36 bytes (start, peak, steps, peak index, odd, glide,
   flags) with explicit guard/overflow flags; bulk-import streams them into
   SQLite in large single-transaction batches.
@@ -310,20 +313,18 @@ All four ideas previously listed here are now implemented:
 
 Ideas for what could come next:
 
-* The GPU is enabled and measured (RX 580, see above) - scanning beyond
-  5e9 is now a pipeline question, not a compute question; overlapping the
-  import stage with the kernel would push the pipeline toward the import
-  bound (~570k rows/s).
 * Paper track: extend `cycle_theory` toward the Simons/de Weger gap
-  equations, run the M3/M4 validation over the full 5e9 database
-  (population aggregates instead of a 2M sample), and the spectrum/mixing
-  analysis of the residue automaton - see `reports/SESSION_STATE.md`
-  ("Paper track") and `reports/prior_art.md` for the verified reading
-  list and the novelty map.
+  equations (with the user, after their reading) - the remaining
+  theory-section piece - see `reports/SESSION_STATE.md` ("Paper track")
+  and `reports/prior_art.md` for the verified reading list and the
+  novelty map.
 * Cycle-side: search near-misses in the 5e9 database (now complete and
   verified).
 
-Shipped since: the **browser visualisation** is done - see "The web UI"
+Shipped since: the **overlapped bulk pipeline** is done (`bulk-pipeline`:
+scan chunk i+1 while importing chunk i - 287k -> 346k rows/s on a
+2-chunk benchmark, approaching the ~400k import bound at scale), the
+**browser visualisation** is done - see "The web UI"
 above (`collatzlab serve`), **distributed scanning** is done - see
 below, the **exponent/predictor experiments** are done (`glide_residue`
 and `terras_decay` sections; results in `reports/experiments.md`), the

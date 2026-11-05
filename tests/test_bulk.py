@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from collatzlab import cli  # noqa: E402
 from collatzlab.bulk import (PACKED, _sanitize_icd_vendors,  # noqa: E402
-                             bulk_import, bulk_scan,
+                             bulk_import, bulk_pipeline, bulk_scan,
                              kernel_row, opencl_probe)
 from collatzlab.engine import CollatzEngine  # noqa: E402
 from collatzlab.runner import run_range  # noqa: E402
@@ -173,6 +173,60 @@ class TestICDSanitize(unittest.TestCase):
         finally:
             if saved is not None:
                 os.environ["OCL_ICD_VENDORS"] = saved
+
+
+class TestPipeline(unittest.TestCase):
+    def test_pipeline_matches_serial_reference(self):
+        with tempfile.TemporaryDirectory() as td:
+            # reference: the serial scan->import path
+            ref = os.path.join(td, "ref.db")
+            a = 2
+            while a <= 1201:
+                b = min(a + 399, 1201)
+                p = os.path.join(td, f"ref_{a}.bin")
+                bulk_scan(p, a, b, backend="cpu")
+                bulk_import(ref, p)
+                os.remove(p)
+                a = b + 1
+            # pipeline: same range/chunking with the stages overlapped
+            pipe = os.path.join(td, "pipe.db")
+            work = os.path.join(td, "work")
+            info = bulk_pipeline(pipe, 2, 1201, chunk_rows=400,
+                                 backend="cpu", workdir=work)
+            self.assertEqual(info["rows"], 1200)
+            self.assertEqual(len(info["chunks"]), 3)
+            self.assertEqual([c["start"] for c in info["chunks"]],
+                             [2, 402, 802])
+            self.assertEqual(os.listdir(work), [])      # files cleaned up
+            c_ref = open_db(ref)
+            c_pipe = open_db(pipe)
+            try:
+                self.assertEqual(schema_checksum(c_ref),
+                                 schema_checksum(c_pipe))
+            finally:
+                c_ref.close()
+                c_pipe.close()
+
+    def test_pipeline_empty_range(self):
+        with tempfile.TemporaryDirectory() as td:
+            db = os.path.join(td, "empty.db")
+            info = bulk_pipeline(db, 5, 1, backend="cpu",
+                                 workdir=td, chunk_rows=100)
+            self.assertEqual(info["rows"], 0)
+            self.assertEqual(info["chunks"], [])
+
+    def test_pipeline_cli_subprocess(self):
+        import subprocess
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory() as td:
+            db = os.path.join(td, "cli.db")
+            r = subprocess.run(
+                [sys.executable, "-m", "collatzlab", "bulk-pipeline",
+                 "--db", db, "--start", "2", "--end", "1001",
+                 "--chunk-rows", "400", "--backend", "cpu"],
+                capture_output=True, text=True, cwd=root)
+            self.assertEqual(r.returncode, 0, r.stderr[-500:])
+            self.assertIn("bulk-pipeline: 1,000 rows", r.stdout)
 
 
 if __name__ == "__main__":

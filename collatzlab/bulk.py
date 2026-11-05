@@ -257,6 +257,77 @@ def bulk_scan(out_path: str, n_start: int, n_end: int, *,
             "rate": rows / elapsed if elapsed else 0.0}
 
 
+def _pipeline_scanner(queue, n_start: int, n_end: int, chunk_rows: int,
+                      backend: str, workdir: str) -> None:
+    """Child process: scan chunk files and hand them to the importer."""
+    try:
+        a = n_start
+        while a <= n_end:
+            b = min(a + chunk_rows - 1, n_end)
+            out = os.path.join(workdir, f"scan_{a}_{b}.bin")
+            info = bulk_scan(out, a, b, backend=backend)
+            queue.put(("chunk", a, b, out, info))
+            a = b + 1
+        queue.put(("done",))
+    except Exception as exc:
+        queue.put(("error", repr(exc)))
+
+
+def bulk_pipeline(db_path: str, n_start: int, n_end: int, *,
+                  chunk_rows: int = 250_000_000, backend: str = "auto",
+                  workdir: Optional[str] = None,
+                  batch_rows: int = 250_000) -> Dict:
+    """Scan and import a range with the two stages overlapped.
+
+    While chunk i is imported into the database, chunk i+1 is scanned to
+    a packed file - the serial alternation of separate bulk-scan /
+    bulk-import commands leaves the GPU idle during every import, while
+    overlapped the pipeline rate approaches max(scan, import) instead of
+    their harmonic bound.  At most one packed file waits on disk (bounded
+    queue); files are deleted after import.  The scanner runs in a child
+    process so its OpenCL context never shares the parent's address
+    space.  Chunk imports use INSERT OR REPLACE, so overlap order is
+    irrelevant to correctness.  Callers running from a script under
+    forkserver/spawn need the standard ``if __name__ == "__main__":``
+    guard (the ``python -m collatzlab`` entry point already has one).
+    """
+    import multiprocessing as mp
+    from queue import Empty
+    workdir = workdir or (os.path.dirname(os.path.abspath(db_path)) or ".")
+    os.makedirs(workdir, exist_ok=True)
+    queue = mp.Queue(maxsize=1)
+    scanner = mp.Process(target=_pipeline_scanner,
+                         args=(queue, n_start, n_end, chunk_rows,
+                               backend, workdir))
+    scanner.start()
+    chunks: List[Dict] = []
+    t0 = time.time()
+    try:
+        while True:
+            try:
+                msg = queue.get(timeout=1.0)
+            except Empty:
+                if not scanner.is_alive():
+                    raise RuntimeError(
+                        "pipeline scanner died unexpectedly")
+                continue
+            if msg[0] == "done":
+                break
+            if msg[0] == "error":
+                raise RuntimeError(f"pipeline scanner failed: {msg[1]}")
+            _, a, b, path, sinfo = msg
+            iinfo = bulk_import(db_path, path, batch_rows=batch_rows)
+            os.remove(path)
+            chunks.append({"start": a, "end": b, "scan": sinfo,
+                           "import": iinfo})
+    finally:
+        scanner.join()
+    rows = sum(c["import"]["rows"] for c in chunks)
+    elapsed = time.time() - t0
+    return {"rows": rows, "chunks": chunks, "elapsed": elapsed,
+            "rate": rows / elapsed if elapsed else 0.0, "db": db_path}
+
+
 def _to_db_row(rec: Tuple[int, ...]) -> Tuple:
     start, peak, steps, peak_idx, odd, glide, flags = rec
     resolved = flags == FLAG_RESOLVED

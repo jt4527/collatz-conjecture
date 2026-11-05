@@ -230,6 +230,20 @@ def build_parser():
                     help="kernel backend for the bulk-scan stage "
                          "(auto = GPU when an OpenCL device is present)")
     bb.set_defaults(func=cmd_bulk_bench)
+
+    bp = sub.add_parser("bulk-pipeline",
+                        help="scan+import a range with both stages "
+                             "overlapped (scan i+1 while importing i)")
+    bp.add_argument("--db", default=DEFAULT_DB)
+    bp.add_argument("--start", type=int, required=True)
+    bp.add_argument("--end", type=int, required=True)
+    bp.add_argument("--chunk-rows", type=int, default=250_000_000)
+    bp.add_argument("--backend", choices=["auto", "cpu", "opencl"],
+                    default="auto")
+    bp.add_argument("--workdir", default=None,
+                    help="where packed chunks are staged (default: next "
+                         "to the database)")
+    bp.set_defaults(func=cmd_bulk_pipeline)
     return p
 def _run_scan(args, start: int) -> int:
     conn = open_db(args.db)
@@ -373,9 +387,12 @@ def cmd_trajectory(args) -> int:
 
 def _collect_sections(conn, sections_arg, sample, seed):
     """Run the requested analyses; returns list of result dicts."""
-    names = (list(statsmod.SECTIONS) + list(statsmod.SAMPLED_SECTIONS)
-             if sections_arg == "all"
-             else [s.strip() for s in sections_arg.split(",") if s.strip()])
+    names = ([s.strip() for s in sections_arg.split(",") if s.strip()])
+    if "all" in names:
+        names = (list(statsmod.SECTIONS) + list(statsmod.SAMPLED_SECTIONS)
+                 + [n for n in names
+                    if n != "all" and n not in statsmod.SECTIONS
+                    and n not in statsmod.SAMPLED_SECTIONS])
     results = []
     engine = None
     starts = None
@@ -720,6 +737,24 @@ def cmd_bulk_import(args) -> int:
     info = bulk_import(args.db, args.packed, batch_rows=args.batch_rows,
                        replace=not args.ignore_existing)
     print(f"bulk-import: {info['rows']:,} rows -> {info['db']} in "
+          f"{info['elapsed']:.2f}s ({info['rate']:,.0f} rows/s)")
+    return 0
+
+
+def cmd_bulk_pipeline(args) -> int:
+    from .bulk import bulk_pipeline
+    if args.start < 1 or args.end < args.start:
+        print("error: invalid range", file=sys.stderr)
+        return 1
+    info = bulk_pipeline(args.db, args.start, args.end,
+                         chunk_rows=args.chunk_rows, backend=args.backend,
+                         workdir=args.workdir)
+    for c in info["chunks"]:
+        s, i = c["scan"], c["import"]
+        print(f"chunk {c['start']:,}..{c['end']:,}: "
+              f"scan {s['rate']:,.0f} rows/s ({s['backend']}), "
+              f"import {i['rate']:,.0f} rows/s")
+    print(f"bulk-pipeline: {info['rows']:,} rows -> {info['db']} in "
           f"{info['elapsed']:.2f}s ({info['rate']:,.0f} rows/s)")
     return 0
 

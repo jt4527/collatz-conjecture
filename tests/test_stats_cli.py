@@ -148,6 +148,13 @@ class TestCLI(StatsFixture):
             self.assertEqual(code, 0)
             self.assertIn("Population walk validation", out)
             self.assertIn("Residue automaton spectrum", out)
+            # 'all' can be combined with extra opt-in names
+            code, out = self._run(["stats", "--db", self.db,
+                                   "--sections",
+                                   "all,class_walk_population"])
+            self.assertEqual(code, 0)
+            self.assertIn("Overview", out)
+            self.assertIn("Population walk validation", out)
         finally:
             statsmod.HYBRID_SECTIONS["class_walk_population"] = orig
         # and 'all' never triggers the full-table scan

@@ -34,7 +34,9 @@ def generate_all(conn, results: List[Dict], outdir: str) -> List[str]:
     written: List[str] = []
     for fn in (_histogram, _champions, _delay_records, _peak_ratio, _benford,
                _residue, _glide_residue, _terras, _glide_decay, _tail_decomp,
-               _walk_val, _champ_ext, _syracuse, _scatter):
+               _walk_val, _champ_ext, _syracuse, _scatter,
+               _class_walk_val, _class_walk_pop,
+               _res_autocorr, _res_profile):
         try:
             path = fn(plt, conn, data, outdir)
         except Exception:
@@ -326,3 +328,109 @@ def _scatter(plt, conn, data, outdir):
     ax.set_xlabel("starting number n (log scale)")
     ax.set_ylabel("total steps to reach 1")
     return _save(plt, fig, outdir, "scatter_steps_vs_n.png")
+
+
+def _class_walk_plot(plt, d, outdir, fname, title):
+    """Aggregate M2/M3/M4 tails vs empirical + top-class panel."""
+    emp = d.get("emp") or []
+    if not emp:
+        return None
+    ku = d.get("k_use", 160)
+    ks = list(range(1, ku + 1))
+    rows = sorted(d.get("rows") or [], key=lambda x: -x["mean"])
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 5.5))
+    ax1.plot(ks, [max(p, 1e-9) for p in emp[:ku]], color="orange",
+             linewidth=2.5, label="empirical")
+    for model, color, style, label in (
+            ("m2", "cyan", "--", "M2 correlated (flat)"),
+            ("m3", "gray", ":", "M3 class mixture"),
+            ("m4", "white", "-", "M4 residue automaton")):
+        vals = d.get(model) or []
+        if vals:
+            ax1.plot(ks, [max(p, 1e-9) for p in vals[:ku]], color=color,
+                     linestyle=style, linewidth=2, label=label)
+    ax1.set_yscale("log")
+    ax1.set_title(f"{title}: aggregate glide tail", fontsize=13)
+    ax1.set_xlabel("k steps")
+    ax1.set_ylabel("P(glide > k) (log scale)")
+    ax1.legend()
+    for x in rows[:3]:
+        c = x["class"]
+        ax2.plot(ks, [max(p, 1e-9) for p in x["emp"][:ku]],
+                 linewidth=2, label=f"empirical class {c}")
+        ax2.plot(ks, [max(p, 1e-9) for p in x["m4"][:ku]],
+                 linestyle="--", linewidth=1.6,
+                 label=f"M4 class {c}")
+    ax2.set_yscale("log")
+    ax2.set_title("heaviest classes: M4 vs empirical", fontsize=13)
+    ax2.set_xlabel("k steps")
+    ax2.set_ylabel("P(glide > k) (log scale)")
+    ax2.legend()
+    return _save(plt, fig, outdir, fname)
+
+
+def _class_walk_val(plt, conn, data, outdir):
+    d = data.get("class_walk_validation", {})
+    return _class_walk_plot(plt, d, outdir, "class_walk_validation.png",
+                            "Class-conditioned walk (M3+M4)")
+
+
+def _class_walk_pop(plt, conn, data, outdir):
+    d = data.get("class_walk_population", {})
+    return _class_walk_plot(plt, d, outdir, "class_walk_population.png",
+                            "Population walk validation (M3+M4)")
+
+
+def _res_autocorr(plt, conn, data, outdir):
+    d = data.get("residue_spectrum", {})
+    auto = (d.get("chain") or {}).get("autocorr") or []
+    if not auto:
+        return None
+    lad = d.get("ladder") or {}
+    ks = list(range(len(auto)))
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    law = lad.get("law") or [(-0.5) ** k for k in ks]
+    ax.plot(ks, law, color="white", linewidth=2.5,
+            label="(-1/2)^k (exact chain law)")
+    ax.plot(ks, auto, color="cyan", linestyle="none", marker="o",
+            markersize=5, label="chain a(k)")
+    emp = lad.get("emp") or []
+    if emp:
+        ax.plot(ks[:len(emp)], emp, color="orange", linewidth=1.5,
+                marker="s", markersize=4, label="empirical (3n+1)")
+    ax.axhline(0.0, color="gray", linewidth=0.8)
+    ax.set_title("Direction autocorrelation: the (-1/2)^k ladder",
+                 fontsize=13)
+    ax.set_xlabel("lag k")
+    ax.set_ylabel("centered parity autocorrelation a(k)")
+    ax.legend()
+    return _save(plt, fig, outdir, "residue_autocorr.png")
+
+
+def _res_profile(plt, conn, data, outdir):
+    d = data.get("residue_spectrum", {})
+    rows = sorted(d.get("rows") or [], key=lambda x: -x["mean"])
+    if not rows:
+        return None
+    top = rows[:3]
+    fig, axes = plt.subplots(1, len(top), figsize=(5 * len(top), 4.5),
+                             sharey=True)
+    if len(top) == 1:
+        axes = [axes]
+    for ax, x in zip(axes, top):
+        ks = list(range(1, len(x["emp"]) + 1))
+        ax.plot(ks, x["emp"], color="orange", linewidth=2,
+                label="empirical")
+        ax.plot(ks, x["flat"], color="gray", linestyle=":", linewidth=1.8,
+                label="flat (prefix + p_up)")
+        ax.plot(ks, x["m4"], color="white", linestyle="--", linewidth=1.6,
+                label="M4 automaton")
+        ax.set_title(f"class {x['class']}", fontsize=12)
+        ax.set_xlabel("step k")
+    axes[0].set_ylabel("P(up at step k | alive)")
+    axes[0].legend()
+    fig.suptitle("Surviving walk's up-fraction: flat law vs the M4 "
+                 "automaton", fontsize=13)
+    return _save(plt, fig, outdir, "residue_up_profile.png")
+
+

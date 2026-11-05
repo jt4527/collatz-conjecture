@@ -1,5 +1,34 @@
 # Session state - Nov 3 (end of day)
 
+## Nov 5 update (user reading; agent continued solo)
+* Charts for the new experiments shipped (`charts.py`): the M3/M4
+  aggregate+class tail figures (sample & population), the (-1/2)^k
+  autocorrelation ladder, and the per-class up-profile panels - the
+  latter three are paper-figure candidates (real PNGs in
+  reports/charts/ from the 2M runs).  tests/test_charts.py added.
+* `bulk-pipeline` command: scan chunk i+1 while importing chunk i
+  (two-process producer/consumer, bounded queue = at most one packed
+  file waiting; scanner in a child process so OpenCL never shares the
+  parent).  Verified identical to the serial path via schema_checksum
+  (tests/test_bulk.py::TestPipeline).  Measured (2x15M chunks, RX 580):
+  serial 287k rows/s (the harmonic bound of scan 1.08M + import ~400k)
+  -> overlapped 346k (1.20x; steady-state with many chunks approaches
+  the import stage rate ~400k instead of the harmonic).  The old ~570k
+  estimate was optimistic - the import stage is the bound.  Traps
+  found: (1) run GPU work under the venv (below); (2) under Python 3.14
+  forkserver, scripts calling bulk_pipeline need the
+  `if __name__ == "__main__"` guard (the CLI entry point has one).
+* CLI: `--sections all,extra_name` now expands "all" in place, so the
+  full report can include opt-in full-scan sections in one run.
+* **Trap**: pyopencl is only installed in the `collatz/` venv - GPU work
+  (bulk-scan/bulk-pipeline with backend auto/opencl) MUST run under
+  `./collatz/bin/python`, else `auto` silently falls back to the CPU
+  kernel (52k rows/s vs 1.07M - first spotted via a too-slow bench).
+* Full 5e9 report + population figure: run
+  `collatzlab report --db collatz_lab.db --sections all,class_walk_population`
+  (background; ~90 min due to the population scan).
+
+
 ## Where things stand
 * Master database `collatz_lab.db`: **1 .. 5,000,000,000 COMPLETE and
   verified** (`collatzlab status`: 5,000,000,000 sequences, range
