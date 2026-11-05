@@ -24,9 +24,12 @@
   (bulk-scan/bulk-pipeline with backend auto/opencl) MUST run under
   `./collatz/bin/python`, else `auto` silently falls back to the CPU
   kernel (52k rows/s vs 1.07M - first spotted via a too-slow bench).
-* Full 5e9 report + population figure: run
-  `collatzlab report --db collatz_lab.db --sections all,class_walk_population`
-  (background; ~90 min due to the population scan).
+* Full 5e9 report + population figure: RUNNING in background (started
+  Nov 5 ~11:45; `collatzlab report --db collatz_lab.db --sections
+  all,class_walk_population`; check /tmp/full_report.log - outputs
+  reports/collatz_report.md + reports/charts/ incl. the population
+  figure; ~60-120 min as it also rescans for the population section;
+  regenerable at any time).
 
 
 ## Where things stand
