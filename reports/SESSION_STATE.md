@@ -131,11 +131,17 @@
      the surviving walk's up-profile to 2e-4 vs flat ~0.10, and the
      mechanism is concrete: heavy classes = long UDU alternators (each
      U-D pair is a x3/2 upward ramp). Report reports/residue_spectrum.md.
-  4. Literature review (human-led) - user reading K. R. Matthews
-     ("Generalized (3x+1) mappings: Markov chains and ergodic theory",
-     2011 - corrected attribution, it is NOT Tremblay), then Simons &
-     de Weger.  Next priority: Lagarias & Kontorovich arXiv:0910.1944
-     (stochastic models) vs our M0/M1/M2.
+  4. Literature review (human-led) - Matthews 2011 REVIEWED IN FULL by
+     the user (Nov 5): all four checklist points CONFIRMED NOT COVERED
+     (un-killed chains only; qualitative strong mixing Thm 6.2 with no
+     rates; finite-trajectory transients explicitly dismissed - our
+     glide work is exactly what he skips; invariant p_i / weighted
+     product = our pi / drift, with a step-convention trap on 1/d vs
+     1/3).  See prior_art.md "Novelty map" for the full findings +
+     the d-adic/Haar bridge (our fresh-bit model is exact in his own
+     setting).  Next: Lagarias & Kontorovich arXiv:0910.1944 (user is
+     reading; the key question stands: does it include the
+     parity-forcing correlation?), then Simons & de Weger.
 * Optional pipeline work: overlap import+scan in the bulk pipeline
   (import ~420k rows/s is the bound; overlap could reach ~570k rows/s);
   regenerate the full 5e9 report in background

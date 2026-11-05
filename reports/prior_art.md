@@ -93,26 +93,48 @@ here was verified live on 2026-11-03.
   https://www.ericr.nl/wondrous/3x-1.html — 3n-1 has known nontrivial
   cycles; ideal control map for our cycle/near-miss detectors.
 
-## Novelty map (claims the review must check before writing)
-1. Per-class glide-tail mixture with exact attribution ("all-ones low
-   bits" class dominates the tail) — search Wirsching/Terras and recent
-   literature for prior residue-class glide results.
-2. Correlated-walk DP (parity forcing) validated at 10^9 scale vs the
-   Terras coin-flip baseline (30x error reduction).
-3. The M4 residue-automaton walk: the CHAIN FAMILY is Matthews' Q_T(m)
-   construction (his p_ij(m)/d class-counting over mod md is exactly
-   our Bernoulli(1/2) fresh-top-bit chain for m = 2^r, up to his
-   compressed step convention) - so do NOT claim the residue chain.
-   Our additions to check against his papers: the KILLED first-passage
-   use for glide tails (his chains are un-killed occupation
-   frequencies), the exact (−1/2)^k direction-autocorrelation law
-   (his "strongly-mixing property" is qualitative), the per-class
-   glide-tail closure at population scale (8e-7), and the
-   UDU-alternator mechanism.  His "limiting frequencies of divergent
-   trajectories in congruence classes" is the closest flavour to our
-   per-class analysis.
-4. Near-returns limited by log2(3) convergent gaps — the mechanism is
+## Novelty map - status after the user's Matthews review (Nov 5)
+User read Matthews 2011 in full (refs below are his numbering):
+1. First-passage/glide tails: CONFIRMED NOT COVERED.  Matthews' chains
+   ({Y_n}) are un-killed, infinite-horizon, positive-recurrent
+   (Prop. 4.1); no absorbing states, no first-passage/entrance/waiting
+   distributions.  Our killed walk + glide tails is genuinely additive.
+   Remaining primary-source check (low risk): Leigh 1986 "A Markov
+   process underlying the generalized Syracuse algorithm" for any
+   entrance-time results the survey summarises away.
+2. Quantitative mixing: CONFIRMED NOT COVERED.  Theorem 6.2 proves
+   strong mixing of the d-adic extension T-hat only qualitatively
+   (lim mu(T^-K(A) n B) = mu(A)mu(B)); no rates, no spectral gap, no
+   autocorrelation.  OUR BRIDGE: Matthews' d-adic/Haar setting makes
+   the fresh-bit model EXACT (Haar = higher bits i.i.d. uniform), so
+   the (−1/2)^k law is a theorem about his own system: "strong mixing
+   of the parity observable, with rate 1/2" - a quantitative refinement
+   of his Thm 6.2.  The population residual 8e-7 is then the finite-n /
+   conditioning deviation from Haar - interpretable, not just noise.
+3. Finite-trajectory transients: CONFIRMED NOT COVERED - and explicitly
+   dismissed (Section 4.1: finite trajectories' frequencies "obviously
+   true", "completely determined by the periodic orbit"; no transient
+   pre-cycle analysis).  His apparatus (Conj. 4.1, 4.2) targets
+   divergent trajectories only.  Our per-class glide statistics are
+   exactly the transient/pre-passage segments he skips: crisp
+   complementarity - "he handles what escapes; we handle what returns".
+4. Stationary vectors + drift: mapping is mechanically exact (his
+   invariant p_i / Eq. 23 = our pi; the weighted-product criterion
+   Conj. 7.1b, prod |m_i/d|^p_i, has log = sum p_i log|m_i/d| = our
+   expected step drift / trend constant).  CONVENTION TRAP for the
+   writeup: his p_i = 1/d (d = 2 -> 1/2) is stated in his compressed
+   step convention (one step = x/2 or (3x+1)/2), while our pi = 1/3 is
+   the odd-occupation frequency of the RAW map (Terras).  Do NOT
+   identify 1/d with 1/3 numerically - state the mapping
+   convention-side and let the odd-class mass of the invariant measure
+   carry the 1/3.  A reviewer will pounce on the unnormalized version.
+5. The chain family itself remains Matthews' Q_T(m) - do NOT claim it.
+   Our claim set (all confirmed his papers lack): the killed
+   first-passage use with per-class glide tails, the exact (−1/2)^k
+   quantitative mixing law, the population-scale closure (8e-7, 5e9
+   rows), and the UDU-alternator mechanism.
+6. Near-returns limited by log2(3) convergent gaps - the mechanism is
    elementary; present as an observation unless review finds novelty.
-5. The 5x10^9 verified dataset is a *statistics* dataset, NOT a
-   verification record (Oliveira e Silva et al. are far beyond) — never
+7. The 5x10^9 verified dataset is a *statistics* dataset, NOT a
+   verification record (Oliveira e Silva et al. are far beyond) - never
    claim a record.
