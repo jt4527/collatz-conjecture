@@ -22,6 +22,7 @@ paper/*.log
 paper/*.out
 paper/*.pdf
 paper/*.synctex.gz
+paper/dist/
 *.png
 
 # python noise

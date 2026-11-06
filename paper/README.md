@@ -60,4 +60,31 @@ Review round 3 (main_review_v3.pdf, 2 notes on the proof):
 Lesson for future edits: target "clear but clipped" - fix clarity
 without inflating word count.
 
+## Submission prep (Nov 6)
+
+Bibliography verified against authoritative sources during prep:
+- Eliahou 1993: journal corrected to Discrete Math. 118 (1993) 45-56
+  (draft said Math. Comp. 61 (1993) 723-747; the lone dissenting source
+  was a self-quotation inside the Eliahou arXiv abstract).
+- Hercher 2023: title corrected to the published JIS title "There are
+  no Collatz m-cycles with m <= 91" (Paper No. 23.3.5).
+- Matthews 2011: added "unpublished note (6 May 2011), zbMATH DE 851470".
+- Tao 2022: added volume/paper no. (Forum Math. Pi 10 (2022), e12).
+- Front matter now carries Key words + MSC 2020 (Primary: 11B37, 60J10;
+  Secondary: 11B50, 60G70). MSC is author-chosen and editors adjust.
+
+Artefacts: arxiv_metadata.md (form sheet + ENDORSEMENT plan: arXiv's
+Jan 21 2026 policy means first-time authors need PERSONAL endorsement
+in the math domain - see the file), cover_letter.md (3 fill-ins),
+make_arxiv.sh (source bundle -> paper/dist/).
+
+Human checklist:
+- [ ] ORCID (orcid.org)
+- [ ] arXiv account with OU email + endorsement (arxiv_metadata.md)
+- [ ] choose arXiv license (recommend CC BY 4.0)
+- [ ] fill [date]/[email]/optional reviewers in cover_letter.md
+- [ ] verify T&F fee policy at the Exp Math submission portal
+- [ ] submit arXiv -> submit Experimental Mathematics
+- [ ] after acceptance: journal-ref/DOI on arXiv
+
 User verdict: "reads like a real research paper!"
