@@ -1,0 +1,111 @@
+\section{Results I: the glide distribution}
+\label{sec:results-glide}
+
+\subsection{The anomaly and its decomposition}
+The empirical glide tail is systematically heavier than the coin-flip
+model tail $P_{M0}(\glide > k)$; the discrepancy is largest exactly
+where the tail matters.  Decomposing the population by residue class
+mod $2^8$ explains it: the glide tail is a \emph{mixture of per-class
+geometrics} over wildly different rates ($\rho \in [0.944, 1.000]$ in
+fits over $k = 10\ldots80$), and the mixture weights are dominated by
+the ``all-ones low bits'' classes---class $255 \bmod 256$ exceeds the
+flat model by a factor of $120$ at $k = 50$.  Regressing per-class mean
+glide on the class features gives $R^2 = 0.69$ at $256$ classes: the
+class is the dominant observable.
+
+\subsection{Closing the models}
+Table~\ref{tab:fit} gives the model fits, first on a $2\times10^6$
+sample and then against population aggregates.  On the sample, all
+aggregate fits sit at the sampling-noise floor ($\approx 3\times10^{-4}$)
+and only the per-class comparison separates the models: M3 leaves
+$1.14\times10^{-2}$ while M4 closes to $3.0\times10^{-4}$
+($38\times$).  At population scale the empirical tails are \emph{exact},
+so the residual is pure model error: M4's per-class error is
+$8.1\times10^{-7}$---four orders of magnitude below M3.
+
+\begin{table}[ht]
+\centering
+\caption{Tail fit (MAE over $k = 1\ldots160$).  Left: $2\times10^6$
+sample.  Right: population aggregates over $4{,}767{,}734{,}219$ rows
+(exact empirical tails).}
+\label{tab:fit}
+\begin{tabular}{lcc|cc}
+\toprule
+& \multicolumn{2}{c|}{sample} & \multicolumn{2}{c}{population}\\
+model & aggregate & per-class & aggregate & per-class\\
+\midrule
+M2 correlated (flat) & $2.33\!\times\!10^{-4}$ & -- &
+  $3.45\!\times\!10^{-5}$ & --\\
+M3 class mixture     & $2.47\!\times\!10^{-4}$ & $1.14\!\times\!10^{-2}$ &
+  $1.61\!\times\!10^{-5}$ & $1.16\!\times\!10^{-2}$\\
+M4 residue automaton & $3.00\!\times\!10^{-4}$ & $3.00\!\times\!10^{-4}$ &
+  $2.15\!\times\!10^{-7}$ & $8.08\!\times\!10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The per-class picture is sharper still
+(Table~\ref{tab:heaviest}).  M3 provably cannot distinguish classes
+sharing a forced prefix; M4 resolves exactly that spread.  Class $255$:
+predicted $0.3965$ against the population value $0.3965$; classes
+$159, 103, 127, 191$: $0.2222$ against $0.2222$.
+
+\begin{table}[ht]
+\centering
+\caption{Heaviest classes: $P(\glide > 50)$, population vs models.}
+\label{tab:heaviest}
+\begin{tabular}{rccccc}
+\toprule
+class & prefix & empirical & M2 & M3 & M4\\
+\midrule
+255 & \texttt{UDUDUDU} & 0.3965 & 0.0110 & 0.1146 & 0.3965\\
+159 & \texttt{UDUDUDU} & 0.2222 & 0.0110 & 0.1146 & 0.2222\\
+103 & \texttt{UDUDUDD} & 0.2222 & 0.0110 & 0.0310 & 0.2222\\
+127 & \texttt{UDUDUDU} & 0.2222 & 0.0110 & 0.1146 & 0.2222\\
+191 & \texttt{UDUDUDU} & 0.2222 & 0.0110 & 0.1146 & 0.2222\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The residue automaton: spectrum and mechanism}
+\label{sec:results-spectrum}
+
+Let $P$ be the M4 transition matrix on $\Z/2^r\Z$.  Its stationary
+distribution reproduces the Terras up-rate: the mass on odd states is
+$0.33333333333$ against a measured $p_U = 0.33319$.  More strikingly,
+the centred parity autocorrelation is \emph{exactly} geometric:
+
+\begin{proposition}
+\label{prop:ladder}
+Under the stationary residue chain (any $r \ge 2$), the centred
+autocorrelation of the parity observable is
+$a(k) = (-1/2)^k$ for all $k \ge 0$.
+\end{proposition}
+
+\begin{proof}
+With $f = \pm 1$ the parity and $g = f - \mathbb{E}[f]$, the chain
+satisfies $\mathbb{E}[g_{k+1} \mid g_k] = -g_k/2$: indeed $P(U \mid U) = 0$
+(the parity forcing) and $P(U \mid D) = 1/2$ (the fresh-bit model), so
+$\mathbb{E}[f_{k+1} \mid f_k] = -\tfrac{1}{2} - \tfrac12 f_k$, and
+centring gives the claim; iterate.
+\end{proof}
+
+Verified numerically to $4 \times 10^{-17}$ for $r = 2, 3, 8$.  The
+whole correlation ladder is thus fixed by the lag-1 coefficient---which
+is why the lag-1 correlated walk (M2) already beats the i.i.d.\ models
+$30\times$, while the class-conditioned residue dynamics (M4) supply
+the remaining structure.  Empirically the ladder's deep lags plateau
+near $-0.08$: this is not chain memory but the trajectory \emph{boundary
+constraint} (a survivor must net-drift upward).
+
+The mechanism that the automaton exposes is concrete.  The per-step
+up-fraction of survivors, $P(U_k \mid \text{alive})$, is tracked by M4
+to $2 \times 10^{-4}$ where the flat law errs $\approx 0.10$
+($500\times$).  The heavy classes are exactly the long
+$UDU\!\ldots$ \emph{alternators}: class $255$'s empirical profile stays
+$1/0/1/0$ well past its forced prefix where the flat law breaks at
+$k = 8$.  Each up--down pair multiplies the value by $3/2 > 1$, so an
+alternating run is an upward ramp; the ramp length is a residue
+property, and these early profile differences compound into the
+per-class tail constants---the quasi-stationary survivorship effect
+behind class $255$'s $120\times$ tail.

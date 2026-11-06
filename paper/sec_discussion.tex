@@ -1,0 +1,70 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Why the i.i.d.\ models fail, and where they suffice.}
+Lagarias and Kontorovich observe that their backward, correlated
+branching models yield the \emph{same} extremal constant as the
+independent ones---correlations wash out of the constant.  Our results
+complete the picture from the forward side: correlations are invisible
+in extremal \emph{constants} but decide distributional \emph{shape}.
+The parity correlation alone is worth $30\times$ in tail accuracy; the
+residue-conditioned dynamics a further $14{,}370\times$ per-class at
+population scale.  Constants are robust; distributions are not.
+
+\paragraph{A quantitative mixing law.}
+Matthews~\cite{matthews11} proves strong mixing for the $d$-adic
+extension of generalized Collatz maps qualitatively.  Proposition~\ref{prop:ladder}
+quantifies it for the parity observable of the standard map: the mixing
+rate is exactly $1/2$ per step, $a(k) = (-1/2)^k$.  Moreover, in
+Matthews' own Haar-measure setting the Bernoulli top-bit model of M4 is
+\emph{exact}, not an approximation; the residual
+$8.1 \times 10^{-7}$ of Table~\ref{tab:fit} is therefore interpretable
+as the finite-scale, survival-conditioned deviation of real data from
+Haar measure---a measurable quantity rather than unexplained noise.
+One further nuance for any comparison: the $1/d$ branch-uniformity of
+the generalized-mapping literature and the odd-occupation frequency
+$1/3$ of the raw map live in different step conventions (shortcut vs
+raw) and must not be numerically identified.
+
+\paragraph{Limitations.}
+(1) M4's residual error is dominated by the Bernoulli top-bit model;
+replacing it with the exact $2$-adic higher-bit dynamics would remove
+this term at computational cost.  (2) The transcendence and lattice
+layers of~\cite{simonsdeweger05} are reproduced only at their
+boundaries; we verify the gap equations and the published eliminations'
+arithmetic, not the deep inputs.  (3) Our search scale ($5 \times 10^9$)
+is nine orders of magnitude short of the $x_{\min}$ bound needed to
+settle the $m = 76, 77$ candidates.  (4) All claims are distributional;
+none bears on almost-orbit or divergence questions.
+
+\paragraph{Outlook.}
+The decomposition suggests concrete next steps: the class-conditioned
+walks predict \emph{which} convergents a deeper near-miss search should
+hit; the same killed-automaton machinery applies verbatim to other
+generalized maps (a $3n-1$ control, where nontrivial cycles exist,
+would falsifiability-test the whole apparatus); and the spectrum of the
+residue chain (beyond the parity observable) remains unexplored.
+
+\section{Conclusion}
+We decomposed the Collatz glide distribution into parity correlation,
+residue structure, and first-passage killing; validated each layer
+against $5 \times 10^9$ verified trajectories; proved the exact
+$(-1/2)^k$ mixing law of the residue chain; identified the alternating
+ramp mechanism behind the heavy tail; and closed the loop with
+extremes and cycle-side gap theory.  The classical coin-flip picture is
+not wrong so much as incomplete: it survives as the stationary
+marginal of a chain whose correlations, classes, and killing carry the
+distribution.
+
+\section*{Reproducibility statement}
+Every number in this paper regenerates from the open pipeline
+\texttt{collatzlab} (Python, standard library; optional OpenCL and
+matplotlib) and the $186$\,GB verified database: unit-tested kernels
+($104$ tests), checksum-verified GPU/CPU equivalence, and one
+command per experiment (\texttt{collatzlab stats --sections
+\{terras\_decay,tail\_decomposition,walk\_validation,class\_walk\_
+validation,residue\_spectrum,champion\_extremes,cycle\_nearmiss,
+cycle\_theory,cycle\_gaps\}}).  The population run
+(\texttt{class\_walk\_population}) is an explicit full-table scan.  The
+Simons--de Weger constants are computed from definitions in exact
+arithmetic; published values appear only for comparison.

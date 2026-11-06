@@ -1,0 +1,63 @@
+\section{Results II: extremes and cycles}
+\label{sec:results-extremes}
+
+\subsection{Champions and first-passage extremes}
+\label{sec:results-champions}
+
+Across all $5 \times 10^9$ rows, stopping-time champions (record setters)
+grow with magnitude at a rate predicted by the walk drift: the trend
+constant derived from the measured step law is $7.228$ against the
+population fit $7.238$---agreement to $0.14\%$.  Champion \emph{counts}
+far exceed the i.i.d.\ record baseline ($69$ observed vs $22.0$
+expected in the sampled bands): records cluster because the trend
+raises the whole band, not because the tail is heavy.  Finally, band
+maxima reach $151\%$ of the Gaussian envelope one would compute from
+the band mean and variance: first-passage extremes are right-skewed,
+and the skew is exactly the one the killed walk predicts.  In short,
+the same walk that closes the bulk of the glide distribution also
+explains its extremes, with no fitted parameters.
+
+\subsection{The cycle side: near-misses and gap equations}
+\label{sec:results-cycle}
+
+A nontrivial cycle through an odd value $x_0$ would require the
+Syracuse chain to return exactly to $x_0$.  Walking $2 \times 10^6$ odd
+starts to depth $64$ in the odd-only chain we find \emph{no} exact
+returns, and the closest near-returns are governed by Diophantine
+approximation: the best return gap, $2.09 \times 10^{-3}$, is
+\emph{exactly} the gap of the $(53, 84)$ continued-fraction convergent
+of $\log_2 3$.  Near-returns cannot beat the convergent gaps; the
+empirical floor is the theory floor.
+
+This is the same smallness that drives the classical cycle bounds.  For
+a hypothetical $m$-cycle with $K$ odd and $L$ even steps and minima
+$x_i$, the chain equation
+\[
+3^{k_i} a_i - 1 \;=\; 2^{k_{i+1} + \ell_i} a_{i+1} - 2^{\ell_i}
+\]
+closes the pattern, and the fundamental gap inequality reads
+$0 < \Lam = (K+L)\log 2 - K \log 3 < \sum_i 1/x_i$.  We reproduce the
+gap-equation layer of Simons and de Weger~\cite{simonsdeweger05} in
+exact, tested arithmetic (high-precision continued fractions of
+$\delta = \log_2 3$ to $q_{34} \approx 2.67 \times 10^{17}$):
+\begin{itemize}
+\item Crandall's lemma bound recomputes as
+  $K > \min\{q_n,\ 2x_{\min}/(q_n + q_{n+1})\}$, maximised at $n = 20$
+  to $K > 902{,}407{,}430$ at $X_0 = 5 \cdot 2^{60}$ (published:
+  $9.0240 \times 10^8$);
+\item the generalised criterion ($q_n + q_{n+1} \le (\log 2) X_0/m
+  \Rightarrow K > q_n$) reproduces all $15$ published $m$-range rows of
+  their Corollary~11 exactly;
+\item every published survivor pair $(K, L)$ for $m = 76, 77$ (their
+  Theorem~3(c)) satisfies $0 < \Lam < m/X_0$, with
+  $\Lam \in [1.8 \times 10^{-18},\, 1.2 \times 10^{-17}]$---the
+  Diophantine smallness that forces $(K+L)/K$ onto convergents of
+  $\log_2 3$.
+\end{itemize}
+Their Theorem~3(b) rules out nontrivial $m$-cycles for all $m \le 75$;
+the $m = 76, 77$ candidates can only be eliminated once
+$x_{\min} > 5.7646 \times 10^{18}$ is verified---nine orders of
+magnitude beyond our scan.  What our $5 \times 10^9$ data contribute is
+the empirical twin of the theory: the near-miss floor sits exactly at
+the convergent gaps, so a future deeper search will find near-returns
+clustered on the next convergents of $\log_2 3$.

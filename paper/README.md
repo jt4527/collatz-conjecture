@@ -1,0 +1,34 @@
+# Paper draft
+
+LaTeX source for the paper. Compile via Overleaf (upload `paper/`) or any
+TeX Live (`pdflatex main.tex`, run twice for references). No exotic
+packages: article + amsmath/amssymb/amsthm/booktabs/geometry.
+
+## Number provenance (every figure traces to a machine-checked report)
+
+| paper claim | source report / run |
+|---|---|
+| 1..5e9 verified, no gaps | campaign post-check + `collatzlab status` (SESSION_STATE) |
+| 4,767,734,219 population rows | `reports/class_walk_population.md` |
+| M0/M1/M2 30x, tail to 4e-4 | `reports/walk_validation.md` |
+| terras anomaly; class 255 = 120x at k=50 | `reports/terras_decay.md`, `reports/tail_decomposition.md` |
+| M3->M4 per-class 38x (2M) | `reports/class_walk_validation.md` |
+| population closure 1.16e-2 -> 8.1e-7 (14,370x) | `reports/class_walk_population.md` |
+| a(k) = (-1/2)^k; mixing 21; profiles 500x | `reports/residue_spectrum.md` |
+| champions 69 vs 22; slope 7.228/7.238; 151% envelope | `reports/champion_extremes.md` |
+| near-return 2.09e-3 = (53,84) convergent | `reports/cycle_nearmiss.md` |
+| Eliahou heads; S&dW gap machinery 15/15 | `reports/cycle_theory.md`, `reports/cycle_gaps.md` |
+| GPU throughput 1.07M/420k/346k rows/s | SESSION_STATE + `bulk-bench`/`bulk-pipeline` |
+
+## TODO (human)
+
+- [ ] Author affiliation block (`\thanks` in main.tex).
+- [ ] Venue choice: Experimental Mathematics vs JIS vs Math. Comp. note
+      (affects length limits + style; the draft is journal-neutral).
+- [ ] Read the Introduction prose especially (contribution phrasing is
+      the reviewer-facing part most needing your voice).
+- [ ] Confirm the S&dW Theorem 3(b) attribution wording ("no nontrivial
+      m-cycles for 1 <= m <= 75") against the published version's exact
+      phrasing when citing.
+- [ ] Decide whether to include the LK duality paragraph in Discussion
+      (it is currently kept - it is one of the paper's best paragraphs).

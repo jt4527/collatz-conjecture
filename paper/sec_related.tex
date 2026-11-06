@@ -1,0 +1,68 @@
+\section{Background and related work}
+\label{sec:related}
+
+\paragraph{Stopping-time laws.}  Terras~\cite{terras76} proved the
+convergence in distribution of suitably normalised stopping times under
+coin-flip models; the classical heuristic models each iterate as an
+independent multiplier $3/2$ or $1/2$ with equal probability.  The
+stochastic models of Lagarias and Kontorovich~\cite{lk09} put this on a
+rigorous footing: their forward models (the multiplicative random
+product and biased random walk, which we adopt as our baseline \textbf{M0})
+are strictly i.i.d.; the parity-forcing correlation is removed by
+construction, since they work with the \emph{shortcut} map
+$T(n) = (3n+1)/2$ or $n/2$, which absorbs the forced halving into the
+odd step.  They derive, among others, the Gaussian total stopping time
+with mean $\approx 6.95212 \log n$ and the extremal constant
+$\gamma_{\mathrm{RRW}} \approx 41.6776 \log n$.  Their \emph{backward}
+models, by contrast, are explicitly correlated: multi-type branching
+random walks indexed by residue classes modulo $3^j$, introduced to
+capture trajectory coalescence, with the notable \emph{duality} finding
+that correlations leave the extremal constant unchanged.  One of our
+conclusions is the complementary half of that observation: correlations
+are invisible in extremal \emph{constants} but decisive for
+distributional \emph{shape}.
+
+\paragraph{Residue Markov chains.}  The family of chains our residue
+automaton belongs to is due to Matthews and collaborators.  Matthews
+and Watts~\cite{mw84} studied occupation frequencies of congruence
+classes under generalized Syracuse maps; Leigh~\cite{leigh86} gave the
+Markov-process formulation; Matthews~\cite{matthews11} systematises the
+construction: for a generalized map $T$, the matrix $Q_T(m)$ on
+residues mod $m$ has entries $p_{ij}(m)/d$, where $p_{ij}(m)$ counts
+congruence classes mod $md$ mapping from class $i$ to class $j$---an
+exact rational transition law whose Haar-measure interpretation on the
+$d$-adic integers makes the ``random high bit'' exact.  Matthews proves
+positive recurrence and \emph{qualitative} strong mixing of the $d$-adic
+extension (his Theorem~6.2,
+$\mu(\widehat T^{-K}(A) \cap B) \to \mu(A)\mu(B)$), but gives no mixing
+\emph{rate}, no spectral data, and no first-passage or entrance-time
+distributions; the chains are un-killed, infinite-horizon instruments
+for limiting frequencies of divergent trajectories.  Our contributions
+in this direction are (i) the killed first-passage use for glide tails,
+(ii) the exact rate $a(k) = (-1/2)^k$ for the parity observable---in
+this sense a quantitative refinement of~\cite{matthews11}---and (iii)
+the per-class, population-scale validation.  We do \emph{not} claim the
+chain family itself.
+
+\paragraph{Cycle bounds.}  For a hypothetical nontrivial cycle with $m$
+local minima, $K$ odd steps and $L$ halvings, Steiner~\cite{steiner77}
+and Crandall~\cite{crandall78} derived the fundamental gap inequality
+$0 < \Lam = (K+L)\log 2 - K \log 3 < \sum 1/x_i$; Eliahou~\cite{eliahou93}
+obtained admissible cycle lengths; Simons and de
+Weger~\cite{simonsdeweger05} combined continued fractions of
+$\delta = \log_2 3$ with transcendence bounds and lattice reduction to
+prove that no nontrivial $m$-cycles exist for $m \le 75$, leaving a
+finite list of $(K,L)$ candidates for $m = 76, 77$ eliminable only once
+the search bound passes $x_{\min} > 5.7646 \times 10^{18}$ (currently
+$X_0 = 5 \cdot 2^{60}$, due to Oliveira e Silva).  Hercher~\cite{hercher23}
+pushes the total-length bound further ($m \ge 92$ odd elements) with a
+cautionary, fully verified computational method.  In
+Section~\ref{sec:results-cycle} we reproduce the gap-equation layer of
+this theory as tested code and pair it with the empirical side: a
+near-miss scan of the $5 \times 10^9$ database.
+
+\paragraph{Broader context.}  We use none of the measure-theoretic
+almost-orbit results (e.g.\ Tao~\cite{tao22}) except as context; our
+claims are finite-scale, distributional, and computational, with every
+constant either reproduced from the cited literature or computed here
+from definitions.

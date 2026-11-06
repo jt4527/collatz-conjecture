@@ -16,6 +16,12 @@ reports/charts/
 reports/*.log
 # third-party reference PDFs (local reading copies, not redistributed)
 reports/Reference_*
+# LaTeX build artifacts (compile in Overleaf or TeX Live)
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.pdf
+paper/*.synctex.gz
 *.png
 
 # python noise

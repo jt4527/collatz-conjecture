@@ -1,0 +1,96 @@
+\section{Introduction}
+\label{sec:intro}
+
+Let $T$ denote the Collatz map,
+\[
+T(v) = \begin{cases} 3v+1 & v \text{ odd},\\ v/2 & v \text{ even},\end{cases}
+\]
+and for a starting value $n \ge 2$ let the \emph{glide} (dropping time)
+$\glide(n)$ be the least $k \ge 1$ with $T^k(n) < n$.  The glide is the
+first-passage statistic of the $3n+1$ orbit: it measures how long a
+trajectory climbs before falling below its start.  Classically one models
+$\glide$ with a random walk---the coin-flip heuristic dating to
+Terras~\cite{terras76} and used, in rigorous stochastic form, by
+Lagarias and Kontorovich~\cite{lk09}.  Yet the coin-flip model does not
+fit the data: the empirical glide tail is \emph{heavier} than the model
+tail by large factors in the classes that matter, and the residual is
+structured, not noise.
+
+This paper decomposes the glide distribution into three computable
+effects and closes each one:
+\begin{enumerate}
+\item \textbf{The parity correlation.}  In the raw map an up-step is
+  \emph{always} followed by a down-step ($3v+1$ is even).  Replacing the
+  i.i.d.\ step law by the correlation $P(U \mid U) = 0$ (model M2)
+  improves the tail fit by $30\times$.
+\item \textbf{Residue classes.}  The first $r-1$ directions of a
+  trajectory are \emph{determined} by $n \bmod 2^r$; after the forced
+  prefix the residue keeps evolving.  Conditioning each class on its
+  prefix (M3) and then on the full residue automaton (M4) closes the
+  residual to the sampling-noise floor.
+\item \textbf{First-passage killing.}  The glide is not an
+  occupation-time statistic: the walk is \emph{killed} at the barrier.
+  Survivorship re-weights residue states into a quasi-stationary bias,
+  and this bias is what the class-conditioned tails encode.
+\end{enumerate}
+
+The models are exact dynamic programmes, evaluated against a verified
+database of all $n \le 5 \times 10^9$ (Section~\ref{sec:methods}).  The
+headline comparison, against \emph{population} aggregates---empirical
+tails with no sampling noise---is:
+\[
+\text{per-class tail MAE:}\qquad
+\text{M3 } = 1.16 \times 10^{-2}
+\qquad\text{vs}\qquad
+\text{M4 } = 8.1 \times 10^{-7},
+\]
+a $14{,}370\times$ improvement, with the heaviest-class tail
+probabilities matched to four decimal places
+(Section~\ref{sec:results-glide}).
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item[(C1)] A quantitative decomposition of the glide distribution into
+  parity correlation, residue structure, and killing effects, with each
+  layer validated at $5 \times 10^9$ scale
+  (Sections~\ref{sec:results-glide}).
+\item[(C2)] The residue automaton: the map mod $2^r$ as a Markov chain
+  whose killed first-passage walk \emph{is} the class-conditioned glide.
+  We prove that its centred parity autocorrelation is exactly
+  $a(k) = (-1/2)^k$---a quantitative mixing law refining the qualitative
+  strong-mixing theorem of Matthews~\cite{matthews11}
+  (Section~\ref{sec:results-spectrum}).
+\item[(C3)] The tail mechanism: the heavy glide classes are exactly the
+  long $UDU\!\ldots$ alternators; each up--down pair multiplies the value
+  by $3/2$, an upward ramp whose length is set by the residue
+  (Section~\ref{sec:results-spectrum}).
+\item[(C4)] Extreme-value validation: champion counts, drift-derived
+  trend constants, and the first-passage skew of band maxima
+  (Section~\ref{sec:results-extremes}).
+\item[(C5)] The cycle side at scale: near-returns to cycles are limited
+  by convergent gaps of $\log_2 3$---empirically at $5 \times 10^9$ and
+  theoretically via a tested-code reproduction of the Simons--de Weger
+  gap equations (Section~\ref{sec:results-cycle}).
+\item[(C6)] The artifact: a verified $5 \times 10^9$-row trajectory
+  database and a fully tested open pipeline (GPU bulk scan at $10^6$
+  rows/s) from which every number in this paper regenerates.
+\end{enumerate}
+
+\paragraph{Positioning.}  Where Matthews~\cite{matthews11} studies the
+occupation frequencies of trajectories \emph{escaping} to infinity and
+explicitly sets aside finite trajectories (their frequencies being
+``obviously true'' once the orbit is periodic), we do the opposite: we
+analyse the transient, pre-passage segments of \emph{returning}
+trajectories---the part of the dynamics that carries the entire glide
+distribution.  Where Lagarias and Kontorovich~\cite{lk09} build
+rigorously analyzable i.i.d.\ models, we quantify exactly what the
+i.i.d.\ assumption misses and repair it.  The two programmes are
+complementary; Section~\ref{sec:discussion} makes the correspondence
+precise.
+
+\paragraph{Organisation.}
+Section~\ref{sec:related} reviews prior work;
+Section~\ref{sec:methods} describes the dataset, pipeline, and models;
+Sections~\ref{sec:results-glide}--\ref{sec:results-cycle} present
+results; Section~\ref{sec:discussion} discusses implications and
+limitations.
