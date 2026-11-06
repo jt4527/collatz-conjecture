@@ -11,10 +11,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from collatzlab import cli  # noqa: E402
 from collatzlab.engine import CollatzEngine  # noqa: E402
-from collatzlab.experiments import (_cf_convergents, _chain_autocorr,  # noqa: E402
+from collatzlab.experiments import (_cf_convergents, _cf_delta,  # noqa: E402
+                                    _chain_autocorr, _chain_equation,
                                     _chain_mixing, _chain_stationary,
                                     _class_prefix,
                                     _class_tail, _coin_flip_tail,
+                                    _gap_lambda,
                                     _markov_tail, _norm_ppf,
                                     _residue_chain, _residue_dp,
                                     _residue_tail,
@@ -23,6 +25,7 @@ from collatzlab.experiments import (_cf_convergents, _chain_autocorr,  # noqa: E
                                     champion_extremes,
                                     class_walk_population,
                                     class_walk_validation,
+                                    cycle_gaps,
                                     cycle_nearmiss,
                                     cycle_theory,
                                     glide_residue,
@@ -278,6 +281,43 @@ class TestExperiments(unittest.TestCase):
         self.assertGreater(d["step_law"]["pop_p_up"], 0.2)
         self.assertLess(d["step_law"]["pop_p_up"], 0.5)
         self.assertIn("population", r["markdown"])
+
+    def test_gap_lambda_and_chain(self):
+        # trivial m-cycle {1,2,...}: k = l = a = 1 closes the chain
+        self.assertTrue(_chain_equation([1], [1], [1]))
+        self.assertTrue(_chain_equation([1, 1], [1, 1], [1, 1]))
+        self.assertFalse(_chain_equation([1], [1], [2]))
+        self.assertFalse(_chain_equation([1], [2], [1]))
+        lam = _gap_lambda(1, 1)
+        self.assertAlmostEqual(float(lam), math.log(4.0 / 3.0), places=12)
+
+    def test_cf_delta_published(self):
+        quotients, convs = _cf_delta(45, 120)
+        self.assertEqual(quotients[:15],
+                         [1, 1, 1, 2, 2, 3, 1, 5, 2, 23, 2, 2, 1, 1, 55])
+        self.assertEqual(convs[19][1], 397_573_379)
+        self.assertEqual(convs[20][1], 6_189_245_291)
+        self.assertEqual(convs[21][1], 6_586_818_670)
+
+    def test_cycle_gaps(self):
+        r = cycle_gaps()
+        d = r["data"]
+        # Corollary 2: max-min bound 9.0240e8 at n = 20
+        self.assertEqual(d["corollary2"]["n"], 20)
+        self.assertAlmostEqual(d["corollary2"]["bound"], 9.0240e8,
+                               delta=1e4)
+        # Corollary 11: every published row's n reproduced at m_hi
+        self.assertTrue(all(row["match"] for row in d["corollary11"]),
+                        [(row["m_lo"], row["n"], row["n_calc"])
+                         for row in d["corollary11"]
+                         if not row["match"]])
+        # Theorem 3(c): every published survivor pair obeys 0 < L < m/X0
+        self.assertTrue(all(c["ineq_ok"] for c in d["candidates"]))
+        self.assertTrue(all(c["lambda_pos"] for c in d["candidates"]))
+        self.assertAlmostEqual(d["trivial_lambda"], math.log(4.0 / 3.0),
+                               places=12)
+        self.assertIn("chain equation", r["markdown"])
+        self.assertIn("Crandall", r["markdown"])
 
     def test_residue_chain_spectrum(self):
         for r in (2, 3):

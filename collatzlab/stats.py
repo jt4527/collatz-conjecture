@@ -20,6 +20,7 @@ from typing import Dict, List
 from .engine import CollatzEngine
 from .experiments import (champion_extremes, class_walk_population,  # noqa: F401
                           class_walk_validation,
+                          cycle_gaps,
                           cycle_nearmiss, cycle_theory,
                           glide_residue,
                           residue_spectrum,
@@ -627,6 +628,7 @@ SAMPLED_SECTIONS = {
     "tail_decomposition": tail_decomposition,
     "cycle_nearmiss": cycle_nearmiss,
     "cycle_theory": cycle_theory,
+    "cycle_gaps": cycle_gaps,
     "walk_validation": walk_validation,
     "class_walk_validation": class_walk_validation,
     "residue_spectrum": residue_spectrum,

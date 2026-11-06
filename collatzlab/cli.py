@@ -88,6 +88,7 @@ def build_parser():
                          "distribution,parity,residue,benford,regression,"
                          "glide_residue,terras,terras_decay,syracuse,"
                          "tail_decomposition,cycle_nearmiss,cycle_theory,"
+                         "cycle_gaps,"
                          "walk_validation,champion_extremes,"
                          "class_walk_validation,residue_spectrum,"
                          "class_walk_population or 'all'"

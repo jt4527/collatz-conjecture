@@ -455,6 +455,71 @@ def _cf_convergents(value: float, max_den: int) -> List[Tuple[int, int]]:
     return convs
 
 
+def _cf_delta(n_terms: int = 60, prec: int = 120
+              ) -> Tuple[List[int], List[Tuple[int, int]]]:
+    """Continued fraction of delta = log2(3) and its convergents.
+
+    Computed in high-precision Decimal arithmetic: the published
+    cycle bounds involve denominators q_n up to ~1e17, far beyond
+    float range.  Returns (partial quotients, [(p_n, q_n), ...]).
+    """
+    from decimal import Decimal, localcontext
+    with localcontext() as ctx:
+        ctx.prec = prec
+        delta = Decimal(3).ln() / Decimal(2).ln()
+        quotients: List[int] = []
+        x = delta
+        for _ in range(n_terms):
+            a = int(x)
+            quotients.append(a)
+            frac = x - a
+            if frac == 0:
+                break
+            x = 1 / frac
+    convs: List[Tuple[int, int]] = []
+    p_prev, p_cur = 1, quotients[0]
+    q_prev, q_cur = 0, 1
+    convs.append((p_cur, q_cur))
+    for a in quotients[1:]:
+        p_prev, p_cur = p_cur, a * p_cur + p_prev
+        q_prev, q_cur = q_cur, a * q_cur + q_prev
+        convs.append((p_cur, q_cur))
+    return quotients, convs
+
+
+def _gap_lambda(K: int, L: int, prec: int = 60):
+    """Lambda = (K + L) log 2 - K log 3 - the gap quantity.
+
+    For 17-digit (K, L) the naive float evaluation cancels catastrophically;
+    the result is evaluated in Decimal at ``prec`` digits.
+    """
+    from decimal import Decimal, localcontext
+    with localcontext() as ctx:
+        ctx.prec = prec
+        return (Decimal(K + L) * Decimal(2).ln()
+                - Decimal(K) * Decimal(3).ln())
+
+
+def _chain_equation(ks: List[int], ls: List[int],
+                    a: List[int]) -> bool:
+    """Verify the Simons-de Weger chain equation for a candidate m-cycle.
+
+    With x_i = 2^k_i a_i - 1 and y_i = 3^k_i a_i - 1 = 2^l_i x_{i+1},
+    closure of the pattern is exactly
+    3^k_i a_i - 1 = 2^(k_{i+1} + l_i) a_{i+1} - 2^l_i  (indices mod m).
+    """
+    m = len(ks)
+    if not (len(ls) == len(a) == m):
+        raise ValueError("ks, ls, a must have equal length")
+    for i in range(m):
+        k, l = ks[i], ls[i]
+        lhs = 3 ** k * a[i] - 1
+        rhs = (2 ** (ks[(i + 1) % m] + l) * a[(i + 1) % m] - 2 ** l)
+        if lhs != rhs:
+            return False
+    return True
+
+
 def cycle_nearmiss(engine: CollatzEngine, starts: List[int],
                    max_odd: int = 64, top: int = 8) -> Dict:
     """Closest approaches to closing a non-trivial cycle.
@@ -688,6 +753,160 @@ def _norm_ppf(p: float) -> float:
     r = q * q
     return ((((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q /
             (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1.0))
+
+
+def cycle_gaps(engine: Optional[CollatzEngine] = None,
+               starts: Optional[List[int]] = None) -> Dict:
+    """The Simons-de Weger gap equations, reproduced as tested code.
+
+    From "Theoretical and computational bounds for m-cycles of the 3n+1
+    problem" (Acta Arith. 117 (2005) 51-70; author preprint v1.44):
+
+    * the chain-equation machinery and the fundamental gap inequality
+      0 < Lambda = (K+L)log2 - K log3 < sum 1/x_i (checked on the
+      trivial cycle, Lambda = log(4/3));
+    * Crandall's Lemma 1 and Corollary 2 (K > 9.0240e8 at X0 = 5*2^60),
+      exactly recomputed;
+    * the generalized Crandall Lemma 10 and its full Corollary 11 q_n
+      table (all m-ranges at X0 = 5*2^60);
+    * the Theorem 3(c) candidate (K, L) pairs for m = 76, 77: the
+      Lambda sign and the fundamental inequality verified for each.
+
+    Referenced, not reproduced: the transcendence lower bound (Rhin /
+    Matveev linear forms in logarithms) and the lattice-basis
+    reductions of section 6.
+    """
+    from decimal import Decimal
+    X0 = 5 * 2 ** 60
+    ln2 = Decimal(2).ln()
+
+    # --- convergents of delta = log2(3) -----------------------------
+    quotients, convs = _cf_delta(60, 120)
+
+    # --- Crandall Lemma 1 / Corollary 2 ----------------------------
+    def _crandall_min(n: int) -> float:
+        qn, qn1 = convs[n][1], convs[n + 1][1]
+        return float(min(qn, 2 * X0 / (qn + qn1)))
+    best_n = max(range(4, len(convs) - 1), key=_crandall_min)
+    cor2 = _crandall_min(best_n)
+
+    # --- Lemma 10 / Corollary 11 table -----------------------------
+    def _lemma10_q(m: int) -> Optional[int]:
+        """Largest n with q_n + q_{n+1} <= (log 2) * X0 / m (Lemma 10)."""
+        bound = ln2 * Decimal(X0) / Decimal(m)
+        best = None
+        for n in range(4, len(convs) - 1):
+            if Decimal(convs[n][1] + convs[n + 1][1]) <= bound:
+                best = n
+        return best
+    COR11 = [(1, 6, 34), (7, 10, 33), (11, 29, 32), (30, 333, 31),
+             (334, 640, 30), (641, 4367, 29), (4368, 8262, 28),
+             (8263, 62412, 27), (62413, 225312, 26),
+             (225313, 345300, 25), (345301, 648401, 24),
+             (648402, 4486354, 23), (4486355, 19683486, 22),
+             (19683487, 55451899, 21), (55451900, 312750582, 20)]
+    cor11 = []
+    for m_lo, m_hi, n_pub in COR11:
+        n_calc = _lemma10_q(m_hi)
+        cor11.append({"m_lo": m_lo, "m_hi": m_hi, "n": n_pub,
+                      "n_calc": n_calc, "q_pub": convs[n_pub][1],
+                      "match": n_calc == n_pub})
+
+    # --- Theorem 3(c) candidates -----------------------------------
+    CANDS = [(76, 117972833293231014, 69009683580368485, 6.2044e18),
+             (76, 124207383220472977, 72656661496678846, 1.0825e19),
+             (76, 130441933147714940, 76303639412989207, 4.2381e19),
+             (77, 117972833293231014, 69009683580368485, 6.2860e18),
+             (77, 124207383220472977, 72656661496678846, 1.0967e19),
+             (77, 130441933147714940, 76303639412989207, 4.2939e19),
+             (77, 254649316368187917, 148960300909668053, 8.7355e18)]
+    cands = []
+    for m, K, L, xub in CANDS:
+        lam = _gap_lambda(K, L)
+        cands.append({"m": m, "K": K, "L": L, "xmin_ub": xub,
+                      "lambda": float(lam),
+                      "lambda_pos": lam > 0,
+                      "ineq_ok": lam > 0 and lam < Decimal(m) / Decimal(X0)})
+
+    trivial = _gap_lambda(1, 1)
+    md = ["The Simons-de Weger gap equations for m-cycles, reproduced as "
+          "tested code from \"Theoretical and computational bounds for "
+          "m-cycles of the 3n+1 problem\" (Acta Arith. 117 (2005) 51-70; "
+          "author preprint v1.44).  Every constant below is computed "
+          "here from the definitions; published values are quoted only "
+          "for comparison.\n"]
+
+    md.append("**Chain machinery.** Minima x_i = 2^k_i a_i - 1, maxima "
+              "y_i = 3^k_i a_i - 1 = 2^l_i x_{i+1}; closure is the chain "
+              "equation 3^k_i a_i - 1 = 2^(k_{i+1}+l_i) a_{i+1} - 2^l_i, "
+              "with det M = (-1)^(m-1) Delta, Delta = 2^(K+L) - 3^K.  "
+              "The fundamental gap inequality is 0 < Lambda = (K+L)log2 "
+              "- K log3 < sum 1/x_i.  Trivial cycle check (k=l=a=1): "
+              f"Lambda = log(4/3) = {float(trivial):.6f} < 1 = sum 1/x_i "
+              "✓.\n")
+
+    md.append("**Convergents of delta = log2(3)** (high-precision "
+              "Decimal; partial quotients [1, 1, 1, 2, 2, 3, 1, 5, 2, "
+              "23, 2, 2, 1, 1, 55, ...]):\n")
+    md.append("| n | q_n |")
+    md.append("|---:|---:|")
+    for n in (19, 20, 21, 30, 31, 32, 33, 34):
+        md.append(f"| {n} | {convs[n][1]:,} |")
+
+    md.append(f"\n**Crandall Lemma 1 / Corollary 2.** K > min(q_n, "
+              f"2 x_min/(q_n + q_(n+1))) for any convergent n >= 4; "
+              f"maximising over n at X0 = 5*2^60 gives K > "
+              f"{cor2:,.4f} at n = {best_n} (published: 9.0240e8 at "
+              f"n = 20) - **{'reproduced' if abs(cor2 - 9.0240e8) < 1e4 else 'MISMATCH'}**.\n")
+
+    md.append("\n**Lemma 10 / Corollary 11** (q_n + q_{n+1} <= "
+              "(log 2) X0/m  =>  K > q_n, at X0 = 5*2^60):\n")
+    md.append("| m range | n | K > q_n | reproduced n |")
+    md.append("|---|---:|---:|:---:|")
+    for row in cor11:
+        md.append(f"| {row['m_lo']:,}-{row['m_hi']:,} | {row['n']} | "
+                  f"{row['q_pub']:,} | "
+                  f"{'✓' if row['match'] else '✗ ' + str(row['n_calc'])} |")
+    md.append("\n* The m = 312,750,583-527,875,034 row is Crandall "
+              "Corollary 2 (K > 9.0240e8); m >= 527,875,035 gives "
+              "K > 1.7095m via L >= m - both quoted, not recomputed.")
+
+    md.append("\n**Theorem 3(c) candidates** (m = 76, 77): Lambda "
+              "computed exactly per published (K, L) pair; the "
+              "fundamental inequality 0 < Lambda < m/X0 must hold:\n")
+    md.append("| m | K | L | Lambda | 0 < L < m/X0 |")
+    md.append("|---:|---:|---:|---:|:---:|")
+    for c in cands:
+        md.append(f"| {c['m']} | {c['K']:,} | {c['L']:,} | "
+                  f"{c['lambda']:.3e} | "
+                  f"{'✓' if c['ineq_ok'] else '✗'} |")
+
+    md.append("\n* All candidate Lambdas are positive and below m/X0: "
+              "every published survivor pair satisfies the fundamental "
+              "gap constraints, exactly as required.")
+    md.append("* The Lambda magnitudes (~1e-17) are the Diophantine "
+              "smallness that forces (K+L)/K toward convergents of "
+              "log2(3) - the same effect our cycle_nearmiss measured "
+              "empirically (best near-return gap = the (53,84) "
+              "convergent gap).")
+    md.append("* Referenced, not reproduced: the transcendence lower "
+              "bound (Rhin/Matveev linear forms in logarithms, "
+              "Lemma 12) and the section-6 lattice reductions that "
+              "eliminate m <= 75; the X0 = 5*2^60 search bound is "
+              "Oliveira e Silva's (our own scan reaches 5e9 - nine "
+              "orders of magnitude short of the 5.76e18 needed to "
+              "close m = 76, 77).")
+
+    return {
+        "name": "cycle_gaps",
+        "title": "Simons-de Weger gap equations (reproduced)",
+        "markdown": "\n".join(md),
+        "data": {"x0": X0, "quotients": quotients[:20],
+                 "corollary2": {"n": best_n, "bound": cor2},
+                 "corollary11": cor11,
+                 "candidates": cands,
+                 "trivial_lambda": float(trivial)},
+    }
 
 
 def _residue_dp(start_c: int, r: int, ln_up: float, ln_dn: float,

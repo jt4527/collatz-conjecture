@@ -99,8 +99,12 @@
   walks, residue classes, and extremes at 5x10^9 scale" - experimental
   mathematics (Experimental Mathematics / JIS / Math. Comp. note).
 * M4 (residue automaton + per-class closure) is DONE - see above; the
-  theory piece now exists in tested code. Spectrum/mixing analysis and
-  the full-DB 5x10^9 rerun are the remaining technical pieces.
+  theory piece now exists in tested code.  The spectrum/mixing analysis
+  (the (-1/2)^k law), the full-DB 5x10^9 population rerun (8e-7), and
+  the Simons/de Weger gap equations (`cycle_gaps`: chain machinery,
+  Crandall Lemma 1/Corollary 2 recomputed, Corollary 11 table 15/15,
+  Theorem 3(c) candidates verified) are ALL DONE - every technical
+  piece of the paper now exists in tested code.
 * reports/prior_art.md holds the verified literature reading list
   (Terras 1976, Krasikov-Lagarias, Tao 2022, Eliahou, Simons/de Weger,
   Hercher 2023, Matthews "Markov chains and ergodic theory" 2011 +
@@ -117,8 +121,16 @@
 
 ## To resume (Nov 4 agenda)
 * **Paper track** (see "Paper track" above + reports/prior_art.md):
-  1. Simons/de Weger gap equations -> extend `cycle_theory` (theory
-     section of the paper) - WITH the user after their reading.
+  1. Simons/de Weger gap equations -> DONE (`cycle_gaps`, Nov 6):
+     chain equation + fundamental gap inequality (trivial-cycle check),
+     high-precision delta = log2(3) convergents (q_19/20/21 and the
+     q_22-q_34 range reproduced from the definitions), Crandall
+     Corollary 2 (K > 9.0241e8 at n=20, recomputed), Lemma 10 /
+     Corollary 11 table 15/15 rows reproduced at X0 = 5*2^60, and all
+     7 Theorem 3(c) survivor pairs (m=76,77) verified to obey
+     0 < Lambda < m/X0 (Lambda ~ 1e-17).  Report reports/cycle_gaps.md.
+     Not reproduced (referenced): Rhin/Matveev transcendence bound and
+     the section-6 lattice reductions.
   2. Full-DB 5e9 rerun of the M3/M4 validation - DONE
      (`class_walk_population`, opt-in full-scan section; report
      reports/class_walk_population.md).  Headline: over the 4.77e9 rows

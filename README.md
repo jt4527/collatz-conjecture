@@ -193,6 +193,15 @@ engine (which carry extra fields) are preserved by the import.
   85,137,581c, b > 0, ac = 0) enumerated from scratch, matching the
   published head (17,087,915 / 17,389,909 / 17,691,903), plus the
   convergent scaffolding and the Simons/de Weger + Hercher exclusions.
+* **cycle_gaps** - the Simons/de Weger gap equations, reproduced as
+  tested code (Acta Arith. 117 (2005), from the definitions): the chain
+  equation machinery + fundamental gap inequality 0 < Lambda < sum 1/x_i
+  (trivial-cycle check Lambda = log(4/3)); Crandall's Lemma 1 /
+  Corollary 2 (K > 9.0241e8, n = 20 - recomputed); the full Lemma 10 /
+  Corollary 11 q_n table (15/15 rows reproduced at X0 = 5*2^60); and
+  the Theorem 3(c) survivor pairs for m = 76, 77 all verified to obey
+  0 < Lambda < m/X0 (Lambda ~ 1e-17, the Diophantine smallness that
+  drives everything) - see `reports/cycle_gaps.md`.
 * **walk_validation** - validates the Terras random-walk model of glides
   across magnitudes 10^3..10^9 with three exact DP walks: the literature
   coin-flip law, an iid walk with the *measured* step law, and the
@@ -313,11 +322,9 @@ All four ideas previously listed here are now implemented:
 
 Ideas for what could come next:
 
-* Paper track: extend `cycle_theory` toward the Simons/de Weger gap
-  equations (with the user, after their reading) - the remaining
-  theory-section piece - see `reports/SESSION_STATE.md` ("Paper track")
-  and `reports/prior_art.md` for the verified reading list and the
-  novelty map.
+* Paper track: the gap equations are DONE (`cycle_gaps`) - the remaining
+  work is writing; optional extensions: the near-miss scan of the 5e9
+  database, or the 3n-1 control-map experiments.
 * Cycle-side: search near-misses in the 5e9 database (now complete and
   verified).
 
