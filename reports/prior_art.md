@@ -74,11 +74,28 @@ here was verified live on 2026-11-03.
     "Some Borel measures associated with the generalized Collatz
     mapping", Colloq. Math. 63 (1992) 191-202.
 - J. C. Lagarias & A. Kontorovich, "Stochastic models for the 3x+1 and
-  5x+1 problems and related problems" - arXiv:0910.1944 - the modern
-  stochastic-models reference (rigorously analyzable models yielding
-  heuristic predictions).  MUST be read against our M0/M1/M2 walk
-  validation - check whether any of their models include the
-  parity-forcing correlation (up never repeats).
+  5x+1 problems and related problems" - arXiv:0910.1944 - REVIEWED via
+  the user's notes (reports/Notes_on_Stochastic_Models_...pdf, Nov 6):
+  * FORWARD models are strictly i.i.d.; the parity-forcing correlation
+    is eliminated by construction (shortcut map T(n)=(3n+1)/2 or n/2;
+    parity sequences uniform on {0,1}^k - every binary vector exactly
+    once in [1,2^k]).
+  * Their MRP/BRW step law P(3/2)=P(1/2)=1/2 IS our M0 exactly - our
+    walk_validation 30x misfit is a direct empirical verdict on LK's
+    forward model for glide tails.  Name M0 as "MRP/BRW of [LK09]".
+  * Constants to cite: Gaussian mean 6.95212 log n (= 2/ln(4/3), the
+    iid drift), gamma_RRW ~ 41.6776 log n (extremal), rho = 2 (max
+    excursion), GBM drift log(3/4) (accelerated map).
+  * BACKWARD models ARE correlated: multi-type branching walks
+    B[3^j] with types = residues mod 3^j (tree coalescence) - the LK
+    cousin of M4, but backwards, not forward first-passage.  Their
+    DUALITY claim (same extremal constant with/without correlations)
+    is the discussion-section contrast: correlation invisible in
+    extremal constants, decisive for distributional shape (our 30x /
+    14,000x).
+  * STATISTIC NUANCE: their density claims cover lambda-stopping times
+    (first drop below lambda*n); our anomalies are glides (first drop
+    below n).  Match each claim to its statistic in the writeup.
 - Also locate: "The 3x+1 problem: Two stochastic models" and
   "Averaging structure in the 3x+1 problem" (both in the Matthews /
   Lagarias citation web; see the MaRDI pages above for links).

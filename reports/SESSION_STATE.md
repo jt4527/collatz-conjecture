@@ -143,9 +143,16 @@
      product = our pi / drift, with a step-convention trap on 1/d vs
      1/3).  See prior_art.md "Novelty map" for the full findings +
      the d-adic/Haar bridge (our fresh-bit model is exact in his own
-     setting).  Next: Lagarias & Kontorovich arXiv:0910.1944 (user is
-     reading; the key question stands: does it include the
-     parity-forcing correlation?), then Simons & de Weger.
+     setting).  LK arXiv:0910.1944 ALSO REVIEWED (user notes, Nov 6,
+     reports/Notes_on_Stochastic_Models_...pdf): forward models are
+     strictly i.i.d. (parity forcing eliminated via the shortcut map) -
+     their MRP/BRW step law IS our M0, so our 30x misfit is a direct
+     verdict on LK's forward model; backward B[3^j] models ARE
+     correlated (residue-type branching walks - M4's backward cousin)
+     with the duality claim that correlations leave the extremal
+     constant unchanged (discussion-section contrast).  Full findings
+     in prior_art.md.  NEXT: Simons & de Weger (with the user) ->
+     cycle_theory gap equations - the last piece before writing.
 * Optional pipeline work: overlap import+scan in the bulk pipeline
   (import ~420k rows/s is the bound; overlap could reach ~570k rows/s);
   regenerate the full 5e9 report in background
