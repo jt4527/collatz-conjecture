@@ -96,8 +96,9 @@
 
 ## Paper track (agreed with user 2026-11-03)
 * Target: "A quantitative decomposition of Collatz glide times: correlated
-  walks, residue classes, and extremes at 5x10^9 scale" - experimental
-  mathematics (Experimental Mathematics / JIS / Math. Comp. note).
+  walks, residue classes, and extremes at 5x10^9 scale" - venue DECIDED
+  (Nov 6): Experimental Mathematics primary, arXiv:math.NT first; JIS
+  fallback (see paper/README.md TODO for the full rationale).
 * M4 (residue automaton + per-class closure) is DONE - see above; the
   theory piece now exists in tested code.  The spectrum/mixing analysis
   (the (-1/2)^k law), the full-DB 5x10^9 population rerun (8e-7), and
