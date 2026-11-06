@@ -53,4 +53,11 @@ Review round 2 (main_review_v2.pdf, 2 annotations, both fixed):
 - p.6 "centring gives the claim; iterate." -> not stray, but terse
   proof shorthand; expanded into the explicit iteration argument
   (E[g_k|g_0] = (-1/2)^k g_0 -> a(k) = (-1/2)^k).
+Review round 3 (main_review_v3.pdf, 2 notes on the proof):
+- "whence" flagged as archaic/out of place -> removed.
+- proof felt rambling/wordy after round 2 -> rewritten tight:
+  3 sentences (~55 words), all steps explicit, modern register.
+Lesson for future edits: target "clear but clipped" - fix clarity
+without inflating word count.
+
 User verdict: "reads like a real research paper!"

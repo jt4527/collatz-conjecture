@@ -83,14 +83,12 @@ $a(k) = (-1/2)^k$ for all $k \ge 0$.
 \end{proposition}
 
 \begin{proof}
-With $f = \pm 1$ the parity and $g = f - \mathbb{E}[f]$, the chain
-satisfies $\mathbb{E}[g_{k+1} \mid g_k] = -g_k/2$: indeed $P(U \mid U) = 0$
-(the parity forcing) and $P(U \mid D) = 1/2$ (the fresh-bit model), so
-$\mathbb{E}[f_{k+1} \mid f_k] = -\tfrac{1}{2} - \tfrac12 f_k$, and
-centring turns this into the recursion for $g$.  Iterating the
-recursion, $\mathbb{E}[g_k \mid g_0] = (-1/2)^k g_0$, whence
-$\mathbb{E}[g_k g_0] = (-1/2)^k \,\mathbb{E}[g_0^2]$ and therefore
-$a(k) = (-1/2)^k$.
+Let $f = \pm 1$ be the parity and $g = f - \mathbb{E}[f]$.  From
+$P(U \mid U) = 0$ (parity forcing) and $P(U \mid D) = 1/2$ (fresh-bit
+model), $\mathbb{E}[f_{k+1} \mid f_k] = -\tfrac12 - \tfrac12 f_k$, and
+centring gives $\mathbb{E}[g_{k+1} \mid g_k] = -g_k/2$.  Iterating,
+$\mathbb{E}[g_k \mid g_0] = (-1/2)^k g_0$, so
+$a(k) = \mathbb{E}[g_k g_0]/\mathbb{E}[g_0^2] = (-1/2)^k$.
 \end{proof}
 
 Verified numerically to $4 \times 10^{-17}$ for $r = 2, 3, 8$.  The
