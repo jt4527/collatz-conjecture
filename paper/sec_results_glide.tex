@@ -87,7 +87,10 @@ With $f = \pm 1$ the parity and $g = f - \mathbb{E}[f]$, the chain
 satisfies $\mathbb{E}[g_{k+1} \mid g_k] = -g_k/2$: indeed $P(U \mid U) = 0$
 (the parity forcing) and $P(U \mid D) = 1/2$ (the fresh-bit model), so
 $\mathbb{E}[f_{k+1} \mid f_k] = -\tfrac{1}{2} - \tfrac12 f_k$, and
-centring gives the claim; iterate.
+centring turns this into the recursion for $g$.  Iterating the
+recursion, $\mathbb{E}[g_k \mid g_0] = (-1/2)^k g_0$, whence
+$\mathbb{E}[g_k g_0] = (-1/2)^k \,\mathbb{E}[g_0^2]$ and therefore
+$a(k) = (-1/2)^k$.
 \end{proof}
 
 Verified numerically to $4 \times 10^{-17}$ for $r = 2, 3, 8$.  The

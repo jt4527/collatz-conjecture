@@ -46,3 +46,11 @@ packages: article + amsmath/amssymb/amsthm/booktabs/geometry.
 
 Review round 1: COMPLETE. All user findings addressed (T(n) notation,
 S&dW attribution, affiliation, venue decision, prose approval).
+
+Review round 2 (main_review_v2.pdf, 2 annotations, both fixed):
+- p.1 "i.i.d." -> spelled out "independent and identically distributed
+  (i.i.d.)" at first usage (intro contribution 1).
+- p.6 "centring gives the claim; iterate." -> not stray, but terse
+  proof shorthand; expanded into the explicit iteration argument
+  (E[g_k|g_0] = (-1/2)^k g_0 -> a(k) = (-1/2)^k).
+User verdict: "reads like a real research paper!"
