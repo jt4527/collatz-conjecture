@@ -37,9 +37,17 @@ here was verified live on 2026-11-03.
   formula 17,087,915 + 301,994a + 85,137,581c (reproduced in
   `cycle_theory`).
 - Simons & de Weger, "Theoretical and computational bounds for
-  m-cycles of the 3n+1 problem", Acta Arith. 117 (2005) —
-  https://doi.org/10.4064/aa117-1-3 — m >= 76-83; their gap/constant
-  equations are the natural next theory step.
+  m-cycles of the 3n+1 problem", Acta Arith. 117 (2005) 51-70 —
+  m >= 76-83; their gap/constant equations are the natural next theory
+  step.  ACCESS (Nov 6): the DOI/journals.impan.pl gateway 502s and
+  deweger.nl is gone (domain parked).  Working: author preprint v1.44
+  (17pp, 2010) https://deweger.net/papers/%5B35a%5DSidW-3n%2B1-v1.44%5B2010%5D.pdf
+  and the published version (20pp)
+  https://deweger.net/papers/%5B35%5DSidW-3n%2B1-ActaArith%5B2005%5D.pdf
+  or https://www.impan.pl/shop/publication/transaction/download/product/82263
+  - local reading copies saved as
+  reports/Reference_SimonsDeWeger_{2005_ActaArith,2010_preprint_v144}.pdf
+  (gitignored).  Read the 2010 preprint first (clearer, longer).
 - Michael Hercher, "How not to prove the Collatz conjecture",
   J. Integer Seq. 26 (2023) —
   https://cs.uwaterloo.ca/journals/JIS/VOL26/Hercher/hercher.html —

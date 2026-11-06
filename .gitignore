@@ -14,6 +14,8 @@ reports/collatz_checkpoint.md
 reports/experiments.md
 reports/charts/
 reports/*.log
+# third-party reference PDFs (local reading copies, not redistributed)
+reports/Reference_*
 *.png
 
 # python noise
