@@ -22,7 +22,8 @@ packages: article + amsmath/amssymb/amsthm/booktabs/geometry.
 
 ## TODO (human)
 
-- [ ] Author affiliation block (`\thanks` in main.tex).
+- [x] Author affiliation block - DONE (Nov 6): The Open University,
+      Milton Keynes, UK.
 - [ ] Venue choice: Experimental Mathematics vs JIS vs Math. Comp. note
       (affects length limits + style; the draft is journal-neutral).
 - [ ] Read the Introduction prose especially (contribution phrasing is
