@@ -27,8 +27,9 @@ packages: article + amsmath/amssymb/amsthm/booktabs/geometry.
       (affects length limits + style; the draft is journal-neutral).
 - [ ] Read the Introduction prose especially (contribution phrasing is
       the reviewer-facing part most needing your voice).
-- [ ] Confirm the S&dW Theorem 3(b) attribution wording ("no nontrivial
-      m-cycles for 1 <= m <= 75") against the published version's exact
-      phrasing when citing.
+- [x] Confirm the S&dW Theorem 3(b) attribution wording - DONE (Nov 6,
+      user caught it): published 2005 says m <= 68 (candidates 69-72 at
+      3.3889e17); preprint v1.44 (2010) says m <= 75 (candidates 76-77
+      at 5.7646e18). The paper cites both, each its own numbers.
 - [ ] Decide whether to include the LK duality paragraph in Discussion
       (it is currently kept - it is one of the paper's best paragraphs).

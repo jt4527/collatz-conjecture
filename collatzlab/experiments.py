@@ -881,7 +881,13 @@ def cycle_gaps(engine: Optional[CollatzEngine] = None,
                   f"{c['lambda']:.3e} | "
                   f"{'✓' if c['ineq_ok'] else '✗'} |")
 
-    md.append("\n* All candidate Lambdas are positive and below m/X0: "
+    md.append("\n* Version note: the constants above follow the updated "
+              "author preprint v1.44 (2010) - Theorem 3 gives no "
+              "nontrivial m-cycles for m <= 75 with candidates for "
+              "m = 76, 77 at xmin > 5.7646e18.  The published Acta "
+              "Arith. 117 (2005) version states m <= 68 (Theorem 3(b)) "
+              "with candidates for 69 <= m <= 72 at xmin > 3.3889e17.")
+    md.append("* All candidate Lambdas are positive and below m/X0: "
               "every published survivor pair satisfies the fundamental "
               "gap constraints, exactly as required.")
     md.append("* The Lambda magnitudes (~1e-17) are the Diophantine "

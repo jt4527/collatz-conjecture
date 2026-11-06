@@ -66,6 +66,12 @@ here was verified live on 2026-11-03.
     69 <= m <= 90 -> no nontrivial m-cycles for m <= 75 (m >= 76);
     finite candidate (K,L) lists remain for m = 76, 77, eliminable
     only when the search bound X0 > ~5.76e18.
+  * VERSION SPLIT (verified against both PDFs, Nov 6): the published
+    Acta Arith. 117 (2005) Theorem 3(b) says m <= 68, with candidates
+    for 69 <= m <= 72 at xmin > 3.3889e17; the author preprint v1.44
+    (2010) strengthens to m <= 75 with candidates 76-77 at
+    xmin > 5.7646e18.  Cite each version its own numbers - the paper
+    now does (bibitems simonsdeweger05 + simonsdeweger10).
 - Michael Hercher, "How not to prove the Collatz conjecture",
   J. Integer Seq. 26 (2023) —
   https://cs.uwaterloo.ca/journals/JIS/VOL26/Hercher/hercher.html —

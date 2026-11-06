@@ -54,6 +54,7 @@ The Simons-de Weger gap equations for m-cycles, reproduced as tested code from "
 | 77 | 130,441,933,147,714,940 | 76,303,639,412,989,207 | 1.793e-18 | ✓ |
 | 77 | 254,649,316,368,187,917 | 148,960,300,909,668,053 | 8.815e-18 | ✓ |
 
+* Version note: the constants above follow the updated author preprint v1.44 (2010) - Theorem 3 gives no nontrivial m-cycles for m <= 75 with candidates for m = 76, 77 at xmin > 5.7646e18.  The published Acta Arith. 117 (2005) version states m <= 68 (Theorem 3(b)) with candidates for 69 <= m <= 72 at xmin > 3.3889e17.
 * All candidate Lambdas are positive and below m/X0: every published survivor pair satisfies the fundamental gap constraints, exactly as required.
 * The Lambda magnitudes (~1e-17) are the Diophantine smallness that forces (K+L)/K toward convergents of log2(3) - the same effect our cycle_nearmiss measured empirically (best near-return gap = the (53,84) convergent gap).
 * Referenced, not reproduced: the transcendence lower bound (Rhin/Matveev linear forms in logarithms, Lemma 12) and the section-6 lattice reductions that eliminate m <= 75; the X0 = 5*2^60 search bound is Oliveira e Silva's (our own scan reaches 5e9 - nine orders of magnitude short of the 5.76e18 needed to close m = 76, 77).
