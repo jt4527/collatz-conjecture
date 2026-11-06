@@ -3,7 +3,7 @@
 
 Let $T$ denote the Collatz map,
 \[
-T(v) = \begin{cases} 3v+1 & v \text{ odd},\\ v/2 & v \text{ even},\end{cases}
+T(n) = \begin{cases} 3n+1 & n \text{ odd},\\ n/2 & n \text{ even},\end{cases}
 \]
 and for a starting value $n \ge 2$ let the \emph{glide} (dropping time)
 $\glide(n)$ be the least $k \ge 1$ with $T^k(n) < n$.  The glide is the
@@ -20,7 +20,7 @@ This paper decomposes the glide distribution into three computable
 effects and closes each one:
 \begin{enumerate}
 \item \textbf{The parity correlation.}  In the raw map an up-step is
-  \emph{always} followed by a down-step ($3v+1$ is even).  Replacing the
+  \emph{always} followed by a down-step ($3n+1$ is even).  Replacing the
   i.i.d.\ step law by the correlation $P(U \mid U) = 0$ (model M2)
   improves the tail fit by $30\times$.
 \item \textbf{Residue classes.}  The first $r-1$ directions of a
