@@ -24,8 +24,14 @@ packages: article + amsmath/amssymb/amsthm/booktabs/geometry.
 
 - [x] Author affiliation block - DONE (Nov 6): The Open University,
       Milton Keynes, UK.
-- [ ] Venue choice: Experimental Mathematics vs JIS vs Math. Comp. note
-      (affects length limits + style; the draft is journal-neutral).
+- [x] Venue choice - DECIDED (Nov 6, after research): primary target
+      Experimental Mathematics (T&F; mission = "formal results inspired
+      by experimentation... data supporting significant hypotheses" =
+      exact fit). Process: polish -> arXiv:math.NT preprint -> submit.
+      Fallback: JIS ONLY with integer-sequences reframing + OEIS cites
+      (scope is strictly enforced; 197d median decision). Math. Comp.
+      rejected as premature (wants deeper theorems). Verify T&F fee
+      policy at submission (standard route normally fee-free).
 - [ ] Read the Introduction prose especially (contribution phrasing is
       the reviewer-facing part most needing your voice).
 - [x] Confirm the S&dW Theorem 3(b) attribution wording - DONE (Nov 6,
