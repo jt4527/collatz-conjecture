@@ -60,11 +60,14 @@ distribution.
 Every number in this paper regenerates from the open pipeline
 \texttt{collatzlab} (Python, standard library; optional OpenCL and
 matplotlib) and the $186$\,GB verified database: unit-tested kernels
-($104$ tests), checksum-verified GPU/CPU equivalence, and one
-command per experiment (\texttt{collatzlab stats --sections
-\{terras\_decay,tail\_decomposition,walk\_validation,class\_walk\_
-validation,residue\_spectrum,champion\_extremes,cycle\_nearmiss,
-cycle\_theory,cycle\_gaps\}}).  The population run
-(\texttt{class\_walk\_population}) is an explicit full-table scan.  The
-Simons--de Weger constants are computed from definitions in exact
-arithmetic; published values appear only for comparison.
+($104$ tests), checksum-verified GPU/CPU equivalence, and one command
+per experiment, e.g.\
+\begin{quote}\footnotesize\ttfamily
+collatzlab stats --sections terras\_decay,tail\_decomposition,\\
+walk\_validation,class\_walk\_validation,residue\_spectrum,\\
+champion\_extremes,cycle\_nearmiss,cycle\_theory,cycle\_gaps
+\end{quote}
+The population run (\texttt{class\_walk\_population}) is an explicit
+full-table scan.  The Simons--de Weger constants are computed from
+definitions in exact arithmetic; published values appear only for
+comparison.
