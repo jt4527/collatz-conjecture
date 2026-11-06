@@ -120,7 +120,26 @@
    Done: `cycle_theory` - Eliahou's admissible lengths reproduced as tested
    code (published head 17,087,915 / 17,389,909 / 17,691,903 verified).
 
-## To resume (Nov 4 agenda)
+## To resume (Nov 7: submission day - work through the human checklist)
+* STATE AT NOV 6 EOD: paper COMPLETE + reviewed 3 rounds (all findings
+  fixed; bib errors corrected: Eliahou -> Discrete Math. 118 (1993)
+  45-56, Hercher -> published JIS title). Submission kit DONE and
+  pushed (0e0f30a): paper/arxiv_metadata.md (arXiv form sheet +
+  endorsement plan), paper/cover_letter.md (3 fill-ins),
+  paper/make_arxiv.sh (tested). Venue: Experimental Mathematics via
+  arXiv:math.NT (cross-list math.PR, math.DS).
+* TOMORROW'S WORK (user's checklist, paper/README.md tracks it):
+  1. ORCID (orcid.org)
+  2. arXiv account w/ OU email + ENDORSEMENT - the one real gate;
+     arXiv policy (Jan 21, 2026) requires personal endorsement in the
+     math domain for first-time authors. Routes + draft request email:
+     paper/arxiv_metadata.md. (OU tutor route OR email a cited author -
+     Hercher is the natural first ask.)
+  3. Choose arXiv license (recommend CC BY 4.0)
+  4. Fill [date]/[email]/optional reviewers in paper/cover_letter.md
+  5. Verify T&F fee policy at Exp Math portal
+  6. Submit arXiv (make_arxiv.sh bundle) -> submit Exp Math
+  7. After acceptance: journal-ref/DOI on arXiv
 * **Paper track** (see "Paper track" above + reports/prior_art.md):
   1. Simons/de Weger gap equations -> DONE (`cycle_gaps`, Nov 6):
      chain equation + fundamental gap inequality (trivial-cycle check),
