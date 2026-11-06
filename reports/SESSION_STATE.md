@@ -151,8 +151,13 @@
      correlated (residue-type branching walks - M4's backward cousin)
      with the duality claim that correlations leave the extremal
      constant unchanged (discussion-section contrast).  Full findings
-     in prior_art.md.  NEXT: Simons & de Weger (with the user) ->
-     cycle_theory gap equations - the last piece before writing.
+     in prior_art.md.  S&dW REVIEWED TOO (user notes, Nov 6,
+     Notes_on_Simons_and_de_Weger.pdf): chain equation, Lambda gap
+     inequality, convergent criterion (Crandall-style), K1/K2 +
+     lattices -> m >= 76 with (K,L) candidates for m=76,77 needing
+     X0 > 5.76e18.  THE READING PROGRAM IS COMPLETE (Matthews, LK,
+     S&dW all reviewed).  NEXT: the joint build - gap equations ->
+     cycle_theory (last piece before writing).
 * Optional pipeline work: overlap import+scan in the bulk pipeline
   (import ~420k rows/s is the bound; overlap could reach ~570k rows/s);
   regenerate the full 5e9 report in background

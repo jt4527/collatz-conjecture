@@ -48,6 +48,24 @@ here was verified live on 2026-11-03.
   - local reading copies saved as
   reports/Reference_SimonsDeWeger_{2005_ActaArith,2010_preprint_v144}.pdf
   (gitignored).  Read the 2010 preprint first (clearer, longer).
+  REVIEWED via user's notes (Notes_on_Simons_and_de_Weger.pdf, Nov 6):
+  * (m,k)-pattern machinery: m-cycle = m minima x_i + m maxima y_i;
+    K odd steps (k_i), L even (l_i); chain equation
+    3^k_i * a_i - 1 = 2^(k_{i+1}+l_i) * a_{i+1} - 2^l_i between
+    consecutive minima; fixed (k,l) pattern -> matrix with determinant
+    in Delta = 2^(K+L) - 3^K; fundamental gap inequality
+    0 < Lambda = (K+L)log2 - K*log3 < sum 1/x_i.
+  * Convergent criterion: delta = log2(3); (K+L)/K must match a CF
+    convergent of delta (Lambda = log2 * |(K+L) - K*delta| bounded by
+    element sizes); generalized Crandall's Lemma: q_n + q_{n+1} <=
+    (log 2)*X0^m0 -> K > q_n.  Same Diophantine smallness that made
+    our cycle_nearmiss best gap = the (53,84) convergent gap.
+  * Elimination: K1(m) from linear forms in logarithms (Baker);
+    K2(m) from the CF of delta out to 200,000 terms ("champion"
+    partial quotients); approximation lattices (reduced bases) for
+    69 <= m <= 90 -> no nontrivial m-cycles for m <= 75 (m >= 76);
+    finite candidate (K,L) lists remain for m = 76, 77, eliminable
+    only when the search bound X0 > ~5.76e18.
 - Michael Hercher, "How not to prove the Collatz conjecture",
   J. Integer Seq. 26 (2023) —
   https://cs.uwaterloo.ca/journals/JIS/VOL26/Hercher/hercher.html —
