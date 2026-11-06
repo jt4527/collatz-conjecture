@@ -32,11 +32,17 @@ packages: article + amsmath/amssymb/amsthm/booktabs/geometry.
       (scope is strictly enforced; 197d median decision). Math. Comp.
       rejected as premature (wants deeper theorems). Verify T&F fee
       policy at submission (standard route normally fee-free).
-- [ ] Read the Introduction prose especially (contribution phrasing is
-      the reviewer-facing part most needing your voice).
+- [x] Read the Introduction prose - DONE (Nov 6): user approved the
+      Introduction and Discussion as written, no objections.
 - [x] Confirm the S&dW Theorem 3(b) attribution wording - DONE (Nov 6,
       user caught it): published 2005 says m <= 68 (candidates 69-72 at
       3.3889e17); preprint v1.44 (2010) says m <= 75 (candidates 76-77
       at 5.7646e18). The paper cites both, each its own numbers.
-- [ ] Decide whether to include the LK duality paragraph in Discussion
-      (it is currently kept - it is one of the paper's best paragraphs).
+- [x] LK duality paragraph - RESOLVED (Nov 6): kept. It is the first
+      Discussion paragraph "Why the i.i.d. models fail, and where they
+      suffice." ("LK duality" was internal shorthand from prior_art.md;
+      those words appear nowhere in the paper). User approved the whole
+      Discussion, which includes it.
+
+Review round 1: COMPLETE. All user findings addressed (T(n) notation,
+S&dW attribution, affiliation, venue decision, prose approval).
