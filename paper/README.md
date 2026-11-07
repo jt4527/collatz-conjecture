@@ -83,8 +83,11 @@ in the math domain - see the file), cover_letter.md (3 fill-ins),
 make_arxiv.sh (source bundle -> paper/dist/).
 
 Human checklist:
-- [ ] ORCID (orcid.org)
-- [ ] arXiv account with OU email + endorsement (arxiv_metadata.md)
+- [x] ORCID (orcid.org) - REGISTERED (Nov 7)
+- [x] arXiv account - REGISTERED (Nov 7); endorsement still to obtain
+      (arxiv_metadata.md has the routes + draft request email)
+- [ ] get arXiv endorsement in the math domain (the one real gate;
+      Hercher read + briefed -> the email can now be drafted)
 - [ ] choose arXiv license (recommend CC BY 4.0)
 - [ ] fill [date]/[email]/optional reviewers in cover_letter.md
 - [ ] verify T&F fee policy at the Exp Math submission portal
