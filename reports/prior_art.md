@@ -72,10 +72,19 @@ here was verified live on 2026-11-03.
     (2010) strengthens to m <= 75 with candidates 76-77 at
     xmin > 5.7646e18.  Cite each version its own numbers - the paper
     now does (bibitems simonsdeweger05 + simonsdeweger10).
-- Michael Hercher, "How not to prove the Collatz conjecture",
-  J. Integer Seq. 26 (2023) —
-  https://cs.uwaterloo.ca/journals/JIS/VOL26/Hercher/hercher.html —
-  m >= 92; also a model of the "cautionary + verified code" style.
+- Christian Hercher, "There are no Collatz m-cycles with m <= 91",
+  J. Integer Seq. 26 (2023), Paper No. 23.3.5; corrigendum (2026) —
+  https://cs.uwaterloo.ca/journals/JIS/VOL26/Hercher/hercher5.html
+  (NOTE: the old hercher.html link 404s; the file is hercher5.html;
+  local copies: reports/Reference_Hercher2023_JIS.pdf +
+  _corrigendum.pdf) —
+  m >= 92 LOCAL MINIMA (his Definition 5; the odd-member count K is a
+  separate quantity - his Theorems 16/21 work with K, L).  Part 2:
+  X0 >= 1536*2^60 = 3*2^69 would force K >= 1.375e11 (Corollary 29).
+  Style: expository + releases code alongside (collatz_m-cycle.cpp,
+  Collatz-m-Cycle-Paper.ipynb) - a model of "cautionary + verified
+  code".  The July 2026 corrigendum fixes the proof of Theorem 21
+  (spotted by Xinjun Wang) - read both before emailing him.
 
 ## Markov-chain / automaton framing (direct prior art for M4)
 - K. R. Matthews, "Generalized (3x+1) mappings: Markov chains and

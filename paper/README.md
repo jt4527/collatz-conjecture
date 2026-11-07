@@ -70,6 +70,10 @@ Bibliography verified against authoritative sources during prep:
   no Collatz m-cycles with m <= 91" (Paper No. 23.3.5).
 - Matthews 2011: added "unpublished note (6 May 2011), zbMATH DE 851470".
 - Tao 2022: added volume/paper no. (Forum Math. Pi 10 (2022), e12).
+- Hercher 2023 (Nov 7, caught by READING the source paper): author is
+  Christian Hercher (bib said "M."), m >= 92 counts LOCAL MINIMA (odd
+  members K is a separate quantity), corrigendum (2026) exists. The
+  JIS link is hercher5.html (hercher.html 404s).
 - Front matter now carries Key words + MSC 2020 (Primary: 11B37, 60J10;
   Secondary: 11B50, 60G70). MSC is author-chosen and editors adjust.
 

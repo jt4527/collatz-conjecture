@@ -13,8 +13,9 @@ tracks two things:
   halvings) prefix: the Diophantine quantity behind every published
   cycle-length bound (Eliahou 1993; Simons/de Weger 2005; Hercher 2023).
 
-Honest scope note: Hercher (2023) rules out cycles with fewer than 92 odd
-elements, so at max_odd = 64 no genuine cycle can appear — this maps the
+Honest scope note: Hercher (2023) proves every nontrivial cycle has at
+least 92 local minima (hence at least 92 odd elements), so at
+max_odd = 64 no genuine cycle can appear — this maps the
 *approach* to closure.
 
 ## The result
@@ -54,7 +55,7 @@ Exact returns (gap = 0): **0**.
    populated exactly where the balance is tightest — the configurations
    Eliahou/Hercher-style arguments must exclude one by one.
 3. **Consistency with theory.** The first *unexcluded* cycle size is
-   m ≥ 92 odd elements (Hercher 2023), far beyond this walk. Our 0.2%
+   m ≥ 92 local minima (Hercher 2023), far beyond this walk. Our 0.2%
    near-returns at m = 53 are the closest possible approaches at that
    depth: closing the remaining 2.09e-3 would require the +1 corrections
    to cancel the convergent gap exactly — the divisibility condition

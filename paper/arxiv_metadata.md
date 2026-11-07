@@ -105,6 +105,26 @@ Draft request (adapt, keep short):
   James Turley
   The Open University, Milton Keynes, UK
 
+### Hercher-specific briefing (read before drafting YOUR version)
+
+- He is **Christian** Hercher (our draft bib said "M." — corrected
+  Nov 7 after reading the source paper), Europa-Universität Flensburg;
+  christian.hercher@uni-flensburg.de (from the paper's title page).
+- His results to reference accurately: every nontrivial cycle has
+  **m ≥ 92 local minima** (JIS 26, Paper 23.3.5; the odd-member count K
+  is a *separate* quantity — m counts o-run starts, K counts all odd
+  members); and X0 ≥ 3·2^69 would force K ≥ 1.375·10^11 (Corollary 29),
+  a ~60% range reduction. Bonus detail for a genuine compliment: S&dW
+  once estimated m ≥ 77 unlikely before the year **2419** — he beat
+  that schedule by centuries.
+- He releases code with his papers (collatz_m-cycle.cpp +
+  Collatz-m-Cycle-Paper.ipynb sit in the JIS directory) — a natural
+  authenticity hook, since our pipeline is open too.
+- July 2026 corrigendum (Theorem 21 proof fix, credit to Xinjun Wang).
+  Optional: praise how it was handled. Never frame it as a flaw.
+- Reading copies on the pile: reports/Reference_Hercher2023_JIS.pdf +
+  reports/Reference_Hercher2023_corrigendum.pdf (both gitignored).
+
 ## Submission mechanics
 
 1. Register at arxiv.org with the **OU (institutional) email** and
