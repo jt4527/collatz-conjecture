@@ -93,7 +93,11 @@ Human checklist:
       slow, not hostile.
 - [ ] choose arXiv license (recommend CC BY 4.0)
 - [ ] fill [date]/[email]/optional reviewers in cover_letter.md
-- [ ] verify T&F fee policy at the Exp Math submission portal
+- [x] fees: RESOLVED (Nov 7) - OU covered by T&F open access agreement.
+      Submit as GOLD OA (CC BY); at the portal include OU affiliation +
+      OU institutional email so the agreement is detected ("we will do
+      the rest" per T&F). Final coverage confirmation happens there;
+      check the OU Library agreement page for caps if curious.
 - [ ] submit arXiv -> submit Experimental Mathematics
 - [ ] after acceptance: journal-ref/DOI on arXiv
 

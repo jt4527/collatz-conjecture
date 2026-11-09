@@ -50,6 +50,9 @@ except where marked.
       later publish).
   Recommendation: (b) CC BY 4.0 — the paper is meant to be read and the
   pipeline reused; Experimental Mathematics accommodates preprints.
+  (This also MATCHES the journal version: Gold OA under the OU
+  open access agreement is CC BY, so preprint and journal licenses
+  stay consistent.)
 
 ## Endorsement — read before anything else
 

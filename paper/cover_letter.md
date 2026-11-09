@@ -47,7 +47,10 @@ manuscript is reproducible from a single command per experiment.
 
 I am a part-time postgraduate researcher at The Open University,
 Milton Keynes, UK. The manuscript is not under consideration
-elsewhere. [I suggest the following as potential reviewers: — optional;
+elsewhere. I intend to publish Gold Open Access under The Open
+University's Taylor & Francis open access agreement.
+
+[I suggest the following as potential reviewers: — optional;
 list 2-3 names, or delete this sentence.]
 
 Thank you for your consideration. Correspondence:
