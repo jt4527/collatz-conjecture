@@ -45,7 +45,7 @@ runner and analysis suite (104+ tests) are open source at
 https://github.com/jt4527/collatz-conjecture; every figure in the
 manuscript is reproducible from a single command per experiment.
 
-I am a part-time postgraduate researcher at The Open University,
+I am a part-time undergraduate student at The Open University,
 Milton Keynes, UK. The manuscript is not under consideration
 elsewhere. I intend to publish Gold Open Access under The Open
 University's Taylor & Francis open access agreement.

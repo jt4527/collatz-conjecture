@@ -74,6 +74,14 @@ Bibliography verified against authoritative sources during prep:
   Christian Hercher (bib said "M."), m >= 92 counts LOCAL MINIMA (odd
   members K is a separate quantity), corrigendum (2026) exists. The
   JIS link is hercher5.html (hercher.html 404s).
+
+Status accuracy (Nov 7, IMPORTANT): the author is a part-time
+UNDERGRADUATE student at The Open University - never describe as
+"postgraduate", "researcher", or imply employment (a draft said "part-
+time postgraduate researcher"; corrected). The main.tex affiliation
+line ("The Open University, Milton Keynes, UK") is CORRECT as-is:
+affiliation = academic location, not rank; students list their
+institution on papers as standard.
 - Front matter now carries Key words + MSC 2020 (Primary: 11B37, 60J10;
   Secondary: 11B50, 60G70). MSC is author-chosen and editors adjust.
 
