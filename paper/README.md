@@ -94,11 +94,11 @@ Human checklist:
 - [x] ORCID (orcid.org) - REGISTERED (Nov 7)
 - [x] arXiv account - REGISTERED (Nov 7); endorsement still to obtain
       (arxiv_metadata.md has the routes + draft request email)
-- [x] endorsement REQUEST SENT to C. Hercher - awaiting reply. If no
-      reply in ~7-10 days: one polite follow-up, then next candidate
-      (OU tutor route / Lagarias / Matthews / Eliahou - see
-      arxiv_metadata.md briefing). No reply != rejection; academics are
-      slow, not hostile.
+- [x] endorsement REQUEST SENT to C. Hercher on **Mon 9 Nov** (outbox-
+      verified; 7 Nov was prep-day only). Follow-up sent Mon 23 Nov.
+      If no reply after follow-up: move to next candidate (OU tutor
+      route / Lagarias / Matthews / Eliahou - see arxiv_metadata.md
+      briefing). No reply != rejection; academics are slow, not hostile.
 - [ ] choose arXiv license (recommend CC BY 4.0)
 - [ ] fill [date]/[email]/optional reviewers in cover_letter.md
 - [x] fees: RESOLVED (Nov 7) - OU covered by T&F open access agreement.
