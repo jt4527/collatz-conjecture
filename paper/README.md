@@ -104,6 +104,8 @@ Human checklist:
       BY HAND (purge the autocomplete/contact entry), verify it resolves
       to SMTP not IMCEAMAILTO, send HTML/plain text (not Rich Text ->
       winmail.dat). Full steps in arxiv_metadata.md [delivery].
+- [x] clean RESEND sent 24 Nov - address hand-typed as plain SMTP, no
+      autocomplete. Awaiting delivery/reply.
       If no reply after follow-up: move to next candidate (OU tutor
       route / Lagarias / Matthews / Eliahou - see arxiv_metadata.md
       briefing). No reply != rejection; academics are slow, not hostile.
