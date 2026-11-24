@@ -113,11 +113,23 @@ Draft request (adapt, keep short):
 - He is **Christian** Hercher (our draft bib said "M." — corrected
   Nov 7 after reading the source paper), Europa-Universität Flensburg;
   christian.hercher@uni-flensburg.de (from the paper's title page).
-- [delivery] Address re-verified STILL CORRECT 24 Nov (uni-flensburg.de
-  team page, Institut fuer Mathematik). Any bounce = mail-system/filter
-  issue, NOT a wrong address. Send UTF-8 plain text; the 9 Nov draft
-  declared charset=gb2312 and mangled en-dashes ("Simons�Cde Weger");
-  use ASCII "Simons-de Weger", "m >= 92" to be safe.
+- [delivery - ROOT CAUSE 24 Nov] Outlook resolved the Hercher address to
+  an INTERNAL X.500/IMCEAMAILTO form
+  (IMCEAMAILTO-christian+2Ehercher+40uni-flensburg+2Ede@GBRP265.PROD.
+  OUTLOOK.COM), not plain SMTP, so OU Exchange failed with
+  550 5.4.103 ROUTING.NoConnectorForAddressType - the mail never left
+  the OU tenant. The address itself is correct (re-verified on
+  uni-flensburg.de team page). FIX when resending: (1) type
+  christian.hercher@uni-flensburg.de BY HAND - do NOT accept an
+  autocomplete suggestion; (2) delete the corrupt autocomplete entry
+  (hover the suggestion and click the X) and any Hercher Contact with an
+  IMCEA/X.400 field, then recreate as plain SMTP; (3) before Send,
+  verify the resolved recipient shows SMTP not "IMCEAMAILTO..."; (4)
+  send as HTML or plain text, NOT Rich Text (the follow-up shipped as
+  application/ms-tnef winmail.dat). (5) Easiest: use OWA/webmail and
+  type the address fresh to bypass the desktop cache. ALSO send UTF-8
+  plain text: the 9 Nov draft declared charset=gb2312 and mangled
+  en-dashes ("Simons�Cde Weger"); use ASCII "Simons-de Weger", "m >= 92".
 - His results to reference accurately: every nontrivial cycle has
   **m ≥ 92 local minima** (JIS 26, Paper 23.3.5; the odd-member count K
   is a *separate* quantity — m counts o-run starts, K counts all odd

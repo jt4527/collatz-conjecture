@@ -96,12 +96,14 @@ Human checklist:
       (arxiv_metadata.md has the routes + draft request email)
 - [x] endorsement REQUEST SENT to C. Hercher on **Mon 9 Nov** (outbox-
       verified; 7 Nov was prep-day only). Follow-up sent Mon 23 Nov.
-- [!] DELIVERY UNCONFIRMED (24 Nov): follow-up BOUNCED. Address re-
-      verified STILL CORRECT on uni-flensburg.de (Dr Christian Hercher,
-      Institut fuer Mathematik, EUF - christian.hercher@uni-flensburg.de).
-      Cause unknown until the NDR "Diagnostic information for
-      administrators" code is read; likely a mail-system/filter issue,
-      NOT a wrong address. Resend clean UTF-8 (see arxiv_metadata.md).
+- [!] DELIVERY CAUSE FOUND (24 Nov): Outlook stored the recipient as an
+      internal IMCEAMAILTO/X.500 address (not plain SMTP), so OU Exchange
+      returned 550 5.4.103 NoConnectorForAddressType and the mail never
+      left the OU tenant. The address itself is CORRECT (re-verified on
+      uni-flensburg.de). FIX = type christian.hercher@uni-flensburg.de
+      BY HAND (purge the autocomplete/contact entry), verify it resolves
+      to SMTP not IMCEAMAILTO, send HTML/plain text (not Rich Text ->
+      winmail.dat). Full steps in arxiv_metadata.md [delivery].
       If no reply after follow-up: move to next candidate (OU tutor
       route / Lagarias / Matthews / Eliahou - see arxiv_metadata.md
       briefing). No reply != rejection; academics are slow, not hostile.
