@@ -113,6 +113,11 @@ Draft request (adapt, keep short):
 - He is **Christian** Hercher (our draft bib said "M." — corrected
   Nov 7 after reading the source paper), Europa-Universität Flensburg;
   christian.hercher@uni-flensburg.de (from the paper's title page).
+- [delivery] Address re-verified STILL CORRECT 24 Nov (uni-flensburg.de
+  team page, Institut fuer Mathematik). Any bounce = mail-system/filter
+  issue, NOT a wrong address. Send UTF-8 plain text; the 9 Nov draft
+  declared charset=gb2312 and mangled en-dashes ("Simons�Cde Weger");
+  use ASCII "Simons-de Weger", "m >= 92" to be safe.
 - His results to reference accurately: every nontrivial cycle has
   **m ≥ 92 local minima** (JIS 26, Paper 23.3.5; the odd-member count K
   is a *separate* quantity — m counts o-run starts, K counts all odd

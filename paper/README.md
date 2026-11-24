@@ -96,6 +96,12 @@ Human checklist:
       (arxiv_metadata.md has the routes + draft request email)
 - [x] endorsement REQUEST SENT to C. Hercher on **Mon 9 Nov** (outbox-
       verified; 7 Nov was prep-day only). Follow-up sent Mon 23 Nov.
+- [!] DELIVERY UNCONFIRMED (24 Nov): follow-up BOUNCED. Address re-
+      verified STILL CORRECT on uni-flensburg.de (Dr Christian Hercher,
+      Institut fuer Mathematik, EUF - christian.hercher@uni-flensburg.de).
+      Cause unknown until the NDR "Diagnostic information for
+      administrators" code is read; likely a mail-system/filter issue,
+      NOT a wrong address. Resend clean UTF-8 (see arxiv_metadata.md).
       If no reply after follow-up: move to next candidate (OU tutor
       route / Lagarias / Matthews / Eliahou - see arxiv_metadata.md
       briefing). No reply != rejection; academics are slow, not hostile.
