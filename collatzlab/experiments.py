@@ -25,6 +25,7 @@ import random
 from typing import Dict, List, Optional, Tuple
 
 from .engine import CollatzEngine
+from .maps import STANDARD, AffineMap
 from .storage import _row_count, _sample_clause, start_bounds
 
 LOG_3_2 = math.log(3.0 / 2.0)
@@ -916,7 +917,8 @@ def cycle_gaps(engine: Optional[CollatzEngine] = None,
 
 
 def _residue_dp(start_c: int, r: int, ln_up: float, ln_dn: float,
-                k_max: int) -> Tuple[List[float], List[float]]:
+                k_max: int, amap: AffineMap = STANDARD
+                ) -> Tuple[List[float], List[float]]:
     """Killed-walk survival + up-fraction profile on the residue automaton.
 
     States are residues v mod 2^r.  Odd v -> (3v+1) mod 2^r (an up-step;
@@ -953,7 +955,7 @@ def _residue_dp(start_c: int, r: int, ln_up: float, ln_dn: float,
         for v in range(1 << r):
             row = cur[v]
             if v & 1:
-                tgt = nxt[(3 * v + 1) & mask]
+                tgt = nxt[(amap.a * v + amap.b) & mask]
                 for j in range(k):
                     if row[j]:
                         tgt[j + 1] += row[j]
@@ -972,12 +974,12 @@ def _residue_dp(start_c: int, r: int, ln_up: float, ln_dn: float,
 
 
 def _residue_tail(start_c: int, r: int, ln_up: float, ln_dn: float,
-                  k_max: int) -> List[float]:
+                  k_max: int, amap: AffineMap = STANDARD) -> List[float]:
     """Survival tail of the residue-automaton walk (M4); see _residue_dp."""
-    return _residue_dp(start_c, r, ln_up, ln_dn, k_max)[0]
+    return _residue_dp(start_c, r, ln_up, ln_dn, k_max, amap)[0]
 
 
-def _class_prefix(c: int, r: int) -> List[str]:
+def _class_prefix(c: int, r: int, amap: AffineMap = STANDARD) -> List[str]:
     """Forced direction prefix ('U'/'D') of the first r-1 raw steps.
 
     The parity of iterate k depends only on n mod 2^(k+1), so the class
@@ -989,7 +991,7 @@ def _class_prefix(c: int, r: int) -> List[str]:
     for _ in range(max(0, r - 1)):
         if v & 1:
             dirs.append("U")
-            v = 3 * v + 1
+            v = amap.a * v + amap.b
         else:
             dirs.append("D")
             v >>= 1
@@ -1182,7 +1184,8 @@ def champion_extremes(conn, sample_limit: int = 10_000_000,
 
 
 def class_walk_validation(engine: CollatzEngine, starts: List[int],
-                          k_max: int = 300, mod: int = 256) -> Dict:
+                          k_max: int = 300, mod: int = 256,
+                          amap: Optional[AffineMap] = None) -> Dict:
     """The class-conditioned correlated walk (M3) and the residue
     automaton walk (M4) - the combined models.
 
@@ -1194,6 +1197,8 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
     walk.  If the M3 mixture fits to sampling noise, the two effects
     fully explain the glide distribution.
     """
+    amap = amap or getattr(engine, "amap", STANDARD)
+    ma, mb = amap.a, amap.b
     dec: Dict[int, List[int]] = {}
     ups: List[float] = []
     dns: List[float] = []
@@ -1209,11 +1214,11 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
         prev = None
         while v >= s and v != 1:
             if v & 1:
-                ups.append(math.log((3 * v + 1) / v))
+                ups.append(math.log((ma * v + mb) / v))
                 if prev == "D":
                     du += 1
                 prev = "U"
-                v = 3 * v + 1
+                v = ma * v + mb
             else:
                 dns.append(-math.log(2.0))
                 if prev == "D":
@@ -1245,9 +1250,9 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
     for c, glides in sorted(dec.items()):
         n_c = len(glides)
         w = n_c / total
-        tail_c = _class_tail(_class_prefix(c, r_bits), ln_up, ln_dn,
+        tail_c = _class_tail(_class_prefix(c, r_bits, amap), ln_up, ln_dn,
                              q_up, k_max)
-        auto_c = _residue_tail(c, r_bits, ln_up, ln_dn, k_max)
+        auto_c = _residue_tail(c, r_bits, ln_up, ln_dn, k_max, amap)
         hist: Dict[int, int] = {}
         for g in glides:
             hist[g] = hist.get(g, 0) + 1
@@ -1264,7 +1269,7 @@ def class_walk_validation(engine: CollatzEngine, starts: List[int],
         rows.append({"class": c, "count": n_c, "weight": w,
                      "mean": sum(glides) / n_c,
                      "emp": emp_c, "m3": tail_c, "m4": auto_c,
-                     "prefix": "".join(_class_prefix(c, r_bits))})
+                     "prefix": "".join(_class_prefix(c, r_bits, amap))})
 
     emp_all = [0.0] * k_max
     run = 0
@@ -1516,7 +1521,8 @@ def class_walk_population(conn, k_max: int = 160, mod: int = 256,
     }
 
 
-def _residue_chain(r: int) -> List[List[Tuple[int, float]]]:
+def _residue_chain(r: int, amap: AffineMap = STANDARD
+                   ) -> List[List[Tuple[int, float]]]:
     """Transition list of the residue automaton mod 2^r.
 
     Odd v -> (3v+1) mod 2^r with probability 1 (the image is even, so the
@@ -1528,7 +1534,7 @@ def _residue_chain(r: int) -> List[List[Tuple[int, float]]]:
     trans: List[List[Tuple[int, float]]] = []
     for v in range(1 << r):
         if v & 1:
-            trans.append([((3 * v + 1) & mask, 1.0)])
+            trans.append([((amap.a * v + amap.b) & mask, 1.0)])
         else:
             h = v >> 1
             trans.append([(h, 0.5), (h | half, 0.5)])
@@ -1602,7 +1608,8 @@ def _chain_mixing(trans: List[List[Tuple[int, float]]],
 
 def residue_spectrum(engine: CollatzEngine, starts: List[int],
                      mod: int = 256, k_max: int = 40,
-                     k_lags: int = 12) -> Dict:
+                     k_lags: int = 12,
+                     amap: Optional[AffineMap] = None) -> Dict:
     """Spectrum/mixing analysis of the residue automaton (M4's chain).
 
     Two questions, one per part:
@@ -1617,8 +1624,10 @@ def residue_spectrum(engine: CollatzEngine, starts: List[int],
       Survivorship keeps the class bias alive far beyond the unconditioned
       mixing time - which is exactly what M4's per-class tails capture.
     """
+    amap = amap or getattr(engine, "amap", STANDARD)
+    ma, mb = amap.a, amap.b
     r_bits = max(1, mod.bit_length() - 1)
-    trans = _residue_chain(r_bits)
+    trans = _residue_chain(r_bits, amap)
     pi = _chain_stationary(trans)
     auto = _chain_autocorr(trans, pi, k_lags)
     k_mix = _chain_mixing(trans, pi)
@@ -1638,6 +1647,8 @@ def residue_spectrum(engine: CollatzEngine, starts: List[int],
     for s in starts:
         if s < 2:
             continue
+        if amap != STANDARD and engine.compute(s).glide is None:
+            continue   # orbit never drops below its start (cycle minimum)
         c = s % mod
         total += 1
         n_cls[c] += 1
@@ -1657,11 +1668,11 @@ def residue_spectrum(engine: CollatzEngine, starts: List[int],
             if k <= lad_max:
                 dirs.append(1.0 if is_up else -1.0)
             if is_up:
-                ups.append(math.log((3 * v + 1) / v))
+                ups.append(math.log((ma * v + mb) / v))
                 if prev == "D":
                     du += 1
                 prev = "U"
-                v = 3 * v + 1
+                v = ma * v + mb
             else:
                 dns.append(-math.log(2.0))
                 if prev == "D":
@@ -1700,10 +1711,10 @@ def residue_spectrum(engine: CollatzEngine, starts: List[int],
                     if n_cls[c] else 0.0):
         if n_cls[c] == 0 or c % 2 == 0:
             continue
-        pref = _class_prefix(c, r_bits)
+        pref = _class_prefix(c, r_bits, amap)
         flat = [(1.0 if pref[k - 1] == "U" else 0.0)
                 if k <= len(pref) else p_up for k in range(1, k_max + 1)]
-        m4 = _residue_dp(c, r_bits, ln_up, ln_dn, k_max)[1]
+        m4 = _residue_dp(c, r_bits, ln_up, ln_dn, k_max, amap)[1]
         emp = [(up[c][k] / alive[c][k]) if alive[c][k] else 0.0
                for k in range(1, k_max + 1)]
 
@@ -1833,7 +1844,8 @@ def residue_spectrum(engine: CollatzEngine, starts: List[int],
 
 
 def walk_validation(engine: CollatzEngine, starts: List[int],
-                    k_max: int = 300) -> Dict:
+                    k_max: int = 300,
+                    amap: Optional[AffineMap] = None) -> Dict:
     """Validate the random-walk (Terras) model of the glide distribution.
 
     Per magnitude band (digit length of the starting value) the empirical
@@ -1849,6 +1861,8 @@ def walk_validation(engine: CollatzEngine, starts: List[int],
     grows; the validation is that per-band tail distances shrink with
     magnitude (and that measured parameters close the residual gap).
     """
+    amap = amap or getattr(engine, "amap", STANDARD)
+    ma, mb = amap.a, amap.b
     dec: Dict[int, Dict] = {}
     ups: List[float] = []
     dns: List[float] = []
@@ -1865,11 +1879,11 @@ def walk_validation(engine: CollatzEngine, starts: List[int],
         prev = None
         while v >= s and v != 1:
             if v & 1:
-                ups.append(math.log((3 * v + 1) / v))
+                ups.append(math.log((ma * v + mb) / v))
                 if prev == "D":
                     du += 1
                 prev = "U"
-                v = 3 * v + 1
+                v = ma * v + mb
             else:
                 dns.append(-math.log(2.0))
                 if prev == "D":
