@@ -1,12 +1,26 @@
 """Range runner: computes trajectories and writes the logs, resumably."""
 from __future__ import annotations
 
+import json
 import sys
 import time
-from typing import Optional
+from typing import Dict, List, Optional, Tuple
 
 from .engine import CollatzEngine, walk
-from .storage import BatchWriter
+from .maps import STANDARD, AffineMap
+from .storage import BatchWriter, get_meta, set_meta
+
+
+def _record_new_cycles(conn, new_cycles: List[Tuple[int, ...]]) -> None:
+    """Append newly discovered cycles to meta.cycles_discovered (JSON)."""
+    if not new_cycles:
+        return
+    known = json.loads(get_meta(conn, "cycles_discovered", "[]"))
+    for c in new_cycles:
+        if list(c) not in known:
+            known.append(list(c))
+    set_meta(conn, "cycles_discovered", json.dumps(known))
+    conn.commit()
 
 
 def _fmt_eta(seconds: float) -> str:
@@ -35,7 +49,8 @@ def run_range(conn, start: int, end: int, *,
               max_steps: Optional[int] = None,
               cache_bound: int = 1 << 22,
               progress: bool = True,
-              engine: Optional[CollatzEngine] = None) -> dict:
+              engine: Optional[CollatzEngine] = None,
+              amap: AffineMap = STANDARD) -> dict:
     """Run Collatz for every starting number in [start, end] (inclusive).
 
     Writes one ``sequences`` row per starting number, and - when
@@ -49,7 +64,10 @@ def run_range(conn, start: int, end: int, *,
     if end < start:
         raise ValueError("end must be >= start")
     if engine is None:
-        engine = CollatzEngine(cache_bound=cache_bound, max_steps=max_steps)
+        engine = CollatzEngine(cache_bound=cache_bound, max_steps=max_steps,
+                               amap=amap)
+    amap = engine.amap
+    known_before = len(engine.new_cycles)
 
     writer = BatchWriter(conn, batch_size=batch_size)
     t0 = time.time()
@@ -57,6 +75,7 @@ def run_range(conn, start: int, end: int, *,
     processed = 0
     guard_hits = 0
     interrupted = False
+    cycles: Dict[int, int] = {}
 
     try:
         while n <= end:
@@ -64,12 +83,16 @@ def run_range(conn, start: int, end: int, *,
             steps = res.steps if res.resolved else None
             if not res.resolved:
                 guard_hits += 1
+            else:
+                cycles[res.cycle] = cycles.get(res.cycle, 0) + 1
+                if res.cycle != 1:
+                    writer.add_cycle(res.start, res.cycle)
             writer.add_sequence(
                 (res.start, steps, res.peak, res.peak_index,
                  res.odd_steps, res.glide, None if res.resolved else 1)
             )
             if log_trajectories:
-                for step, value in enumerate(walk(n)):
+                for step, value in enumerate(walk(n, amap=amap)):
                     writer.add_visit(n, step, value)
             n += 1
             processed += 1
@@ -87,6 +110,8 @@ def run_range(conn, start: int, end: int, *,
             print(f"\n  interrupted - state saved at {n:,}; "
                   f"resume with: collatzlab resume --end {end}", file=sys.stderr)
 
+    new_cycles = list(engine.new_cycles[known_before:])
+    _record_new_cycles(conn, new_cycles)
     elapsed = time.time() - t0
     return {
         "start": start,
@@ -97,6 +122,8 @@ def run_range(conn, start: int, end: int, *,
         "rate": processed / elapsed if elapsed > 0 else 0.0,
         "next_number": n if interrupted else end + 1,
         "interrupted": interrupted,
+        "cycles": cycles,
+        "new_cycles": new_cycles,
     }
 
 
@@ -110,17 +137,23 @@ _WORKER_ENGINE = None
 def _compute_chunk(task):
     """Top-level worker: compute one chunk of starting numbers.
 
-    Returns sequence rows (start, steps, peak, peak_index, odd_steps, glide,
-    guard_hit). Each worker keeps one warm tail cache across its chunks.
+    Returns ``(rows, guard, new_cycles)``: sequence rows (start, steps,
+    peak, peak_index, odd_steps, glide, guard_hit, cycle), the guard-hit
+    count, and cycles first discovered in this chunk. Each worker keeps one
+    warm tail cache across its chunks.
     """
     global _WORKER_ENGINE
-    lo, hi, cache_bound, max_steps = task
+    lo, hi, cache_bound, max_steps, a, b = task
+    amap = AffineMap(a, b)
     if (_WORKER_ENGINE is None
             or _WORKER_ENGINE.cache_bound != cache_bound
-            or _WORKER_ENGINE.max_steps != max_steps):
+            or _WORKER_ENGINE.max_steps_requested != max_steps
+            or _WORKER_ENGINE.amap != amap):
         _WORKER_ENGINE = CollatzEngine(cache_bound=cache_bound,
-                                       max_steps=max_steps)
+                                       max_steps=max_steps, amap=amap)
+        _WORKER_ENGINE.max_steps_requested = max_steps
     engine = _WORKER_ENGINE
+    known_before = len(engine.new_cycles)
     rows = []
     guard = 0
     for n in range(lo, hi + 1):
@@ -131,8 +164,9 @@ def _compute_chunk(task):
             steps = None
             guard += 1
         rows.append((res.start, steps, res.peak, res.peak_index,
-                     res.odd_steps, res.glide, None if res.resolved else 1))
-    return rows, guard
+                     res.odd_steps, res.glide, None if res.resolved else 1,
+                     res.cycle))
+    return rows, guard, list(engine.new_cycles[known_before:])
 
 
 def run_range_parallel(conn, start: int, end: int, *,
@@ -141,7 +175,8 @@ def run_range_parallel(conn, start: int, end: int, *,
                        batch_size: int = 250_000,
                        max_steps: Optional[int] = None,
                        cache_bound: int = 1 << 22,
-                       progress: bool = True) -> dict:
+                       progress: bool = True,
+                       amap: AffineMap = STANDARD) -> dict:
     """Parallel variant of :func:`run_range`.
 
     The range is split into chunks that worker processes compute in
@@ -168,6 +203,8 @@ def run_range_parallel(conn, start: int, end: int, *,
     guard_hits = 0
     interrupted = False
     next_number = start
+    cycles: Dict[int, int] = {}
+    new_cycles: List[Tuple[int, ...]] = []
     # The 'fork' context avoids re-importing __main__ in workers, so the
     # scanner works from the CLI, scripts, and even interactive sessions.
     try:
@@ -176,11 +213,20 @@ def run_range_parallel(conn, start: int, end: int, *,
         ctx = mp.get_context()
     pool = ctx.Pool(processes=workers)
     try:
-        tasks = ((lo, hi, cache_bound, max_steps) for lo, hi in chunks)
-        for (lo, hi), (rows, guard) in zip(chunks, pool.imap(_compute_chunk,
-                                                            tasks)):
+        tasks = ((lo, hi, cache_bound, max_steps, amap.a, amap.b)
+                 for lo, hi in chunks)
+        for (lo, hi), (rows, guard, found) in zip(
+                chunks, pool.imap(_compute_chunk, tasks)):
             for row in rows:
-                writer.add_sequence(row)
+                cyc = row[7]
+                if row[6] is None:          # resolved
+                    cycles[cyc] = cycles.get(cyc, 0) + 1
+                    if cyc != 1:
+                        writer.add_cycle(row[0], cyc)
+                writer.add_sequence(row[:7])
+            for c in found:
+                if c not in new_cycles:
+                    new_cycles.append(c)
             guard_hits += guard
             processed += hi - lo + 1
             next_number = hi + 1
@@ -197,6 +243,7 @@ def run_range_parallel(conn, start: int, end: int, *,
         pool.terminate()
         pool.join()
 
+    _record_new_cycles(conn, new_cycles)
     elapsed = time.time() - t0
     return {
         "start": start,
@@ -207,4 +254,6 @@ def run_range_parallel(conn, start: int, end: int, *,
         "rate": processed / elapsed if elapsed > 0 else 0.0,
         "next_number": next_number if interrupted else end + 1,
         "interrupted": interrupted,
+        "cycles": cycles,
+        "new_cycles": new_cycles,
     }
