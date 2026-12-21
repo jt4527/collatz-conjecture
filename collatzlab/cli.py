@@ -448,6 +448,12 @@ def _collect_sections(conn, sections_arg, sample, seed, amap=STANDARD):
     engine = None
     starts = None
     for name in names:
+        if amap != STANDARD and name in statsmod.STANDARD_ONLY:
+            results.append({"name": name, "title": f"{name} (not applicable)",
+                            "markdown": f"_This section applies to 3n+1 only;"
+                                        f" skipped for {amap.name}._",
+                            "data": {}})
+            continue
         try:
             if name in statsmod.SECTIONS:
                 results.append(statsmod.SECTIONS[name](conn))

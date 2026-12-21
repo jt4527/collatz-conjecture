@@ -28,6 +28,13 @@ class TestMaps(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     parse_map(bad)
 
+    def test_parse_rejects_maps_leaving_positive_integers(self):
+        for bad in ("n-1", "n-3", "3n-5", "3n-3"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    parse_map(bad)
+        self.assertEqual(parse_map("5n-3"), AffineMap(5, -3))
+
     def test_step(self):
         self.assertEqual(MINUS.step(7), 20)
         self.assertEqual(MINUS.step(20), 10)

@@ -642,6 +642,10 @@ SAMPLED_SECTIONS = {
 OPT_IN_SAMPLED = {
     "map_comparison": map_comparison,
 }
+# Sections whose arithmetic or theory is specific to 3n+1; for other maps
+# they are reported as not applicable instead of being run.
+STANDARD_ONLY = {"syracuse", "cycle_nearmiss", "cycle_theory", "cycle_gaps",
+                 "class_walk_population"}
 HYBRID_SECTIONS = {
     "class_walk_population": class_walk_population,
 }

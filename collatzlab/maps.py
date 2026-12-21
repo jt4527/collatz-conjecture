@@ -50,6 +50,9 @@ def parse_map(text: str) -> AffineMap:
     if b % 2 == 0:
         raise ValueError(f"invalid map {text!r}: the constant must be odd "
                          "(so a*n+b is even for odd n)")
+    if a + b < 1:
+        raise ValueError(f"invalid map {text!r}: it must send positive "
+                         "integers to positive integers (a + b >= 1)")
     return AffineMap(a, b)
 
 

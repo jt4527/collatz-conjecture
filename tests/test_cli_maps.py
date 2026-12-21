@@ -57,6 +57,17 @@ class TestCliMaps(unittest.TestCase):
         self.assertIn("3n+2", err)
         self.assertFalse(os.path.exists(self.db))
 
+    def test_standard_only_sections_marked_for_minus(self):
+        _run(["run", "--map", "3n-1", "--end", "500", "--db", self.db,
+              "--quiet"])
+        code, out, _ = _run(["stats", "--map", "3n-1", "--db", self.db,
+                             "--sections", "cycle_nearmiss,syracuse,"
+                             "cycle_basins", "--sample", "200"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("applies to 3n+1 only"), 2)
+        self.assertNotIn("Closest approaches", out)
+        self.assertIn("Cycle basins", out)
+
     def test_trajectory_minus(self):
         code, out, _ = _run(["trajectory", "7", "--map", "3n-1", "--db",
                              self.db])
