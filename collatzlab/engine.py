@@ -31,7 +31,9 @@ starting numbers then costs roughly one cache lookup per number after warm-up.
 from __future__ import annotations
 
 from array import array
-from typing import Iterator, NamedTuple, Optional
+from typing import Dict, Iterator, List, NamedTuple, Optional, Tuple
+
+from .maps import STANDARD, AffineMap, cycle_from, find_cycles
 
 
 class CollatzResult(NamedTuple):
@@ -45,67 +47,110 @@ class CollatzResult(NamedTuple):
     even_steps: int
     glide: Optional[int]
     resolved: bool
+    cycle: int = 1   # smallest member of the cycle reached (0 = unresolved)
 
 
-def walk(start: int, max_steps: Optional[int] = None) -> Iterator[int]:
+def walk(start: int, max_steps: Optional[int] = None,
+         amap: AffineMap = STANDARD) -> Iterator[int]:
     """Yield every value visited along the trajectory of ``start``.
 
-    Includes the starting number itself and the final 1. If ``max_steps`` is
-    given and the trajectory has not reached 1 by then, iteration stops early
-    (the last yielded value is then not 1).
+    Includes the starting number itself and the final value: 1 for the
+    standard map, otherwise the smallest member of the cycle the orbit
+    ends in. If ``max_steps`` is given and that value has not been reached
+    by then, iteration stops early.
     """
     if start < 1:
         raise ValueError("start must be >= 1")
+    if amap == STANDARD:
+        target = 1
+    else:
+        cyc = cycle_from(amap, start, max_steps or 100_000)
+        target = cyc[0] if cyc is not None else None
+    a, b = amap.a, amap.b
     v = start
     steps = 0
     yield v
-    while v != 1:
+    while v != target:
         if v & 1:
-            v = 3 * v + 1
+            v = a * v + b
         else:
             v >>= 1
         steps += 1
         yield v
-        if max_steps is not None and steps >= max_steps and v != 1:
+        if max_steps is not None and steps >= max_steps and v != target:
             return
+
+
 class CollatzEngine:
     """Computes :class:`CollatzResult` for starting numbers, with tail caching.
 
-    The cache stores four parallel arrays indexed by value v (v <
-    ``cache_bound``): steps-to-1, peak, odd-step count, and peak index. The
-    ``peak_cache`` array doubles as the "known" marker (peaks are always >= 1,
-    so peak_cache[v] == 0 means "not yet computed").
+    The cache stores five parallel arrays indexed by value v (v <
+    ``cache_bound``): steps-to-cycle, peak, odd-step count, peak index and
+    the cycle reached. The ``peak_cache`` array doubles as the "known"
+    marker (peaks are always >= 1, so peak_cache[v] == 0 means "not yet
+    computed").
+
+    ``amap`` selects the map (default 3n+1). An orbit ends when it reaches
+    the smallest member of a known cycle; cycles are found at start-up from
+    the starts 1..``cycle_search``, and a cycle met later (an orbit that
+    hits the guard while periodic) is discovered, registered in
+    ``cycles`` and listed in ``new_cycles``.
     """
 
-    def __init__(self, cache_bound: int = 1 << 22, max_steps: Optional[int] = None):
+    def __init__(self, cache_bound: int = 1 << 22, max_steps: Optional[int] = None,
+                 amap: AffineMap = STANDARD, cycle_search: int = 1000):
         if cache_bound < 2:
             raise ValueError("cache_bound must be >= 2")
+        if amap != STANDARD and max_steps is None:
+            max_steps = 100_000   # an unknown cycle must never loop forever
         self.cache_bound = cache_bound
         self.max_steps = max_steps
+        self.amap = amap
+        self.cycles: Dict[int, Tuple[int, ...]] = {
+            c[0]: c for c in find_cycles(amap, cycle_search, 10_000)}
+        self._mins = frozenset(self.cycles)
+        self._top = max(self._mins)
+        self._ab = (amap.a, amap.b)
+        self.new_cycles: List[Tuple[int, ...]] = []
         size = cache_bound + 1
         self.steps_cache = array("I", [0]) * size
         self.peak_cache = array("Q", [0]) * size
         self.odd_cache = array("I", [0]) * size
         self.peakidx_cache = array("I", [0]) * size
-        # The trajectory of 1 is trivially known: 0 steps, peak 1.
-        self.peak_cache[1] = 1
+        self.cycle_cache = array("Q", [0]) * size
+        # Each cycle minimum is trivially known: 0 steps, peak itself.
+        for m in self.cycles:
+            if m < size:
+                self.peak_cache[m] = m
+                self.cycle_cache[m] = m
         self.cache_hits = 0
         self.computed = 0
+
+    def _register_cycle(self, cyc: Tuple[int, ...]) -> None:
+        self.cycles[cyc[0]] = cyc
+        self._mins = frozenset(self.cycles)
+        self._top = max(self._mins)
+        self.new_cycles.append(cyc)
 
     def compute(self, start: int) -> CollatzResult:
         """Compute trajectory statistics for ``start``."""
         if start < 1:
             raise ValueError("start must be >= 1")
-        if start == 1:
+        mins = self._mins
+        if start in mins:
             self.computed += 1
-            return CollatzResult(1, 0, 1, 0, 0, 0, 0, True)
+            return CollatzResult(start, 0, start, 0, 0, 0,
+                                 0 if start == 1 else None, True, start)
 
         bound = self.cache_bound
         cs = self.steps_cache
         cp = self.peak_cache
         co = self.odd_cache
         ci = self.peakidx_cache
+        cc = self.cycle_cache
         max_steps = self.max_steps
+        a, b = self._ab
+        top = self._top   # cheap pre-test: most values exceed every minimum
 
         v = start
         steps = 0
@@ -115,11 +160,11 @@ class CollatzEngine:
         glide: Optional[int] = None
         vals = [start]        # every value visited, in order
         odd_prefix = [0]      # odd-step count after i transitions
-        tail = None           # composed suffix: (steps, peak, odd, peak_index)
+        tail = None           # composed suffix: (steps, peak, odd, peak_index, cycle)
 
         while True:
             if v & 1:
-                v = 3 * v + 1
+                v = a * v + b
                 odd += 1
             else:
                 v >>= 1
@@ -131,25 +176,29 @@ class CollatzEngine:
                 peak_index = steps
             if glide is None and v < start:
                 glide = steps
-            if max_steps is not None and steps >= max_steps and v != 1:
+            if max_steps is not None and steps >= max_steps and v not in mins:
+                cyc = cycle_from(self.amap, v, max_steps)
+                if cyc is not None and cyc[0] not in self.cycles:
+                    self._register_cycle(cyc)
+                    return self.compute(start)
                 self.computed += 1
                 return CollatzResult(
-                    start, steps, peak, peak_index, odd, steps - odd, glide, False
-                )
+                    start, steps, peak, peak_index, odd, steps - odd, glide,
+                    False, 0)
 
             # Compose with the cached tail when safe. Safety note: the cached
             # suffix of v only determines the glide relative to v, so we may
             # only use it once this trajectory's glide is already settled
             # (which automatically holds whenever v < start).
-            if v == 1:
-                tail = (0, 1, 0, 0)
+            if v <= top and v in mins:
+                tail = (0, v, 0, 0, v)
             elif v < bound and cp[v] != 0 and (glide is not None or v < start):
-                tail = (cs[v], cp[v], co[v], ci[v])
+                tail = (cs[v], cp[v], co[v], ci[v], cc[v])
                 self.cache_hits += 1
             if tail is not None:
                 break
 
-        tail_steps, tail_peak, tail_odd, tail_peak_index = tail
+        tail_steps, tail_peak, tail_odd, tail_peak_index, cycle = tail
         total_steps = steps + tail_steps
         total_odd = odd + tail_odd
         if tail_peak > peak:
@@ -160,7 +209,7 @@ class CollatzEngine:
         self.computed += 1
         return CollatzResult(
             start, total_steps, peak, peak_index, total_odd,
-            total_steps - total_odd, glide, True,
+            total_steps - total_odd, glide, True, cycle,
         )
 
     def _fill_cache(self, vals, odd_prefix, tail, total_odd) -> None:
@@ -175,7 +224,8 @@ class CollatzEngine:
         cp = self.peak_cache
         co = self.odd_cache
         ci = self.peakidx_cache
-        tail_steps, tail_peak, tail_odd, tail_peak_index = tail
+        cc = self.cycle_cache
+        tail_steps, tail_peak, tail_odd, tail_peak_index, cycle = tail
         w = len(vals) - 1  # index of the final walked value
         smax = -1
         smax_idx = 0
@@ -188,6 +238,7 @@ class CollatzEngine:
                 continue
             cs[x] = (w - i) + tail_steps
             co[x] = total_odd - odd_prefix[i]
+            cc[x] = cycle
             if tail_peak > smax:
                 cp[x] = tail_peak
                 ci[x] = (w - i) + tail_peak_index

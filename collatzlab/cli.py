@@ -15,9 +15,10 @@ import time
 from . import __version__
 from . import stats as statsmod
 from .engine import CollatzEngine, walk
+from .maps import STANDARD, default_db, parse_map
 from .runner import run_range, run_range_parallel
-from .storage import (compact_sequences, get_meta, open_db, open_db_read,
-                      schema_checksum, set_meta, start_bounds)
+from .storage import (MapMismatchError, compact_sequences, get_meta, open_db,
+                      open_db_read, schema_checksum, set_meta, start_bounds)
 
 DEFAULT_DB = "collatz_lab.db"
 DEFAULT_REPORT = os.path.join("reports", "collatz_report.md")
@@ -30,11 +31,35 @@ def main(argv=None) -> int:
     if not getattr(args, "func", None):
         parser.print_help()
         return 1
-    return args.func(args) or 0
+    if hasattr(args, "map"):
+        try:
+            args.amap = parse_map(args.map)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        args.db = _resolve_db(args)
+    try:
+        return args.func(args) or 0
+    except MapMismatchError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+def _resolve_db(args) -> str:
+    """--db if given, else the map's default database."""
+    return args.db or default_db(parse_map(args.map))
+
+
+def _add_map_arg(sp):
+    sp.add_argument("--map", default=STANDARD.name,
+                    help="the map to run: 3n+1 (default), 3n-1, ... "
+                         "(non-default maps use their own database)")
 
 
 def _add_run_args(sp):
-    sp.add_argument("--db", default=DEFAULT_DB, help="SQLite database path")
+    _add_map_arg(sp)
+    sp.add_argument("--db", default=None, help="SQLite database path "
+                    "(default: collatz_lab.db, or the map's own database)")
     sp.add_argument("--log-trajectories", action="store_true",
                     help="also log every value visited (the visits table)")
     sp.add_argument("--max-steps", type=int, default=None,
@@ -70,19 +95,22 @@ def build_parser():
     rs.set_defaults(func=cmd_resume)
 
     st = sub.add_parser("status", help="show what is logged in the database")
-    st.add_argument("--db", default=DEFAULT_DB)
+    st.add_argument("--db", default=None)
+    _add_map_arg(st)
     st.set_defaults(func=cmd_status)
 
     tr = sub.add_parser("trajectory", help="show the hailstone sequence of one number")
     tr.add_argument("n", type=int, help="starting number")
     tr.add_argument("--full", action="store_true", help="print every step")
     tr.add_argument("--max-steps", type=int, default=None)
-    tr.add_argument("--db", default=DEFAULT_DB,
+    tr.add_argument("--db", default=None,
                     help="optional db to cross-check the logged row")
+    _add_map_arg(tr)
     tr.set_defaults(func=cmd_trajectory)
 
     sa = sub.add_parser("stats", help="compute and print statistics")
-    sa.add_argument("--db", default=DEFAULT_DB)
+    sa.add_argument("--db", default=None)
+    _add_map_arg(sa)
     sa.add_argument("--sections", default="all",
                     help="comma list: overview,records,delay_records,"
                          "distribution,parity,residue,benford,regression,"
@@ -105,7 +133,8 @@ def build_parser():
     rc.set_defaults(func=cmd_records)
 
     rp = sub.add_parser("report", help="write a full markdown report (+ charts)")
-    rp.add_argument("--db", default=DEFAULT_DB)
+    rp.add_argument("--db", default=None)
+    _add_map_arg(rp)
     rp.add_argument("--output", default=DEFAULT_REPORT, help="markdown output path")
     rp.add_argument("--charts-dir", default=DEFAULT_CHARTS)
     rp.add_argument("--no-charts", action="store_true")
@@ -247,7 +276,7 @@ def build_parser():
     bp.set_defaults(func=cmd_bulk_pipeline)
     return p
 def _run_scan(args, start: int) -> int:
-    conn = open_db(args.db)
+    conn = open_db(args.db, amap=args.amap)
     workers = max(1, args.workers)
     if workers > 1 and args.log_trajectories:
         print("note: --log-trajectories requires serial mode; using 1 worker",
@@ -262,6 +291,7 @@ def _run_scan(args, start: int) -> int:
             max_steps=args.max_steps,
             cache_bound=args.cache_bound,
             progress=not args.quiet,
+            amap=args.amap,
         )
     else:
         summary = run_range(
@@ -271,10 +301,11 @@ def _run_scan(args, start: int) -> int:
             max_steps=args.max_steps,
             cache_bound=args.cache_bound,
             progress=not args.quiet,
+            amap=args.amap,
         )
     set_meta(conn, "last_run_end", args.end)
     conn.commit()
-    _print_run_summary(summary, args.db)
+    _print_run_summary(summary, args.db, args.amap)
     return 0
 
 
@@ -283,7 +314,7 @@ def cmd_run(args) -> int:
 
 
 def cmd_resume(args) -> int:
-    conn = open_db(args.db)
+    conn = open_db(args.db, amap=args.amap)
     nxt = int(get_meta(conn, "next_number", "1") or 1)
     conn.close()
     if nxt > args.end:
@@ -293,7 +324,7 @@ def cmd_resume(args) -> int:
     return _run_scan(args, nxt)
 
 
-def _print_run_summary(summary, db_path):
+def _print_run_summary(summary, db_path, amap=STANDARD):
     print(f"\nrun complete: {summary['processed']:,} numbers in "
           f"{summary['elapsed']:.1f}s ({summary['rate']:,.0f}/s)")
     if summary["guard_exceeded"]:
@@ -302,23 +333,30 @@ def _print_run_summary(summary, db_path):
     if summary["interrupted"]:
         print(f"stopped early; next number: {summary['next_number']:,} "
               f"(use 'collatzlab resume --end ...')")
+    if amap != STANDARD:
+        total = sum(summary.get("cycles", {}).values()) or 1
+        for c, k in sorted(summary.get("cycles", {}).items()):
+            print(f"cycle {c}: {k:,} starts ({100 * k / total:.2f}%)")
+        for c in summary.get("new_cycles", []):
+            print(f"NEW CYCLE discovered (min {c[0]}, length {len(c)}): "
+                  f"{list(c)}")
     print(f"database: {db_path}")
 
 
-def _require_db(path):
+def _require_db(path, amap=STANDARD):
     """Open an existing database read-only, or print an error and return None."""
     if not os.path.exists(path):
         print(f"error: no database at {path} - run 'collatzlab run' first",
               file=sys.stderr)
         return None
-    return open_db_read(path)
+    return open_db_read(path, amap)
 
 
 def cmd_status(args) -> int:
     if not os.path.exists(args.db):
         print(f"no database at {args.db} yet - run 'collatzlab run' first")
         return 0
-    conn = open_db_read(args.db)
+    conn = open_db_read(args.db, args.amap)
     # All of these are O(log n) / index-only even on billion-row tables:
     # rowid MIN/MAX for the range and count (rows are written contiguously),
     # and the partial idx_guard index for counterexample lookups.
@@ -337,22 +375,34 @@ def cmd_status(args) -> int:
     print(f"visits logged     : {visits:,}")
     print(f"resume point      : {nxt}")
     print(f"guard-exceeded    : {guard_hits:,}")
+    if args.amap != STANDARD:
+        print(f"map: {args.amap.name}")
+        counts = dict(conn.execute(
+            "SELECT cycle, COUNT(*) FROM cycle_starts GROUP BY cycle"))
+        resolved = n - guard_hits
+        counts[1] = resolved - sum(counts.values())
+        for c in sorted(counts):
+            share = 100 * counts[c] / resolved if resolved else 0.0
+            print(f"cycle {c}: {counts[c]:,} starts ({share:.2f}%)")
     return 0
 
 
 def cmd_trajectory(args) -> int:
-    engine = CollatzEngine(max_steps=args.max_steps)
+    engine = CollatzEngine(max_steps=args.max_steps, amap=args.amap)
     res = engine.compute(args.n)
-    vals = list(walk(args.n, max_steps=args.max_steps))
+    vals = list(walk(args.n, max_steps=args.max_steps, amap=args.amap))
     peak = max(vals)
     width = len(str(peak))
     log_peak = max(1.0, math.log10(peak + 1))
-    print(f"Collatz trajectory for n = {args.n:,}")
+    print(f"Collatz trajectory for n = {args.n:,}"
+          + ("" if args.amap == STANDARD else f" under {args.amap.name}"))
     print(f"  total steps : {res.steps:,}   peak: {res.peak:,} "
           f"(step {res.peak_index})")
     print(f"  odd / even  : {res.odd_steps} / {res.even_steps}"
           f"   glide: {res.glide}"
           f"{'' if res.resolved else '   [UNRESOLVED - guard exceeded]'}")
+    if args.amap != STANDARD and res.resolved:
+        print(f"  cycle reached: {res.cycle}")
     print()
     print(f"  {'step':>6}  {'value':>{width}}  trail")
 
@@ -373,7 +423,7 @@ def cmd_trajectory(args) -> int:
 
     row = None
     if os.path.exists(args.db):
-        conn = open_db_read(args.db)
+        conn = open_db_read(args.db, args.amap)
         row = conn.execute("SELECT * FROM sequences WHERE start = ?",
                            (args.n,)).fetchone()
         conn.close()
@@ -386,7 +436,7 @@ def cmd_trajectory(args) -> int:
     return 0
 
 
-def _collect_sections(conn, sections_arg, sample, seed):
+def _collect_sections(conn, sections_arg, sample, seed, amap=STANDARD):
     """Run the requested analyses; returns list of result dicts."""
     names = ([s.strip() for s in sections_arg.split(",") if s.strip()])
     if "all" in names:
@@ -398,14 +448,23 @@ def _collect_sections(conn, sections_arg, sample, seed):
     engine = None
     starts = None
     for name in names:
+        if amap != STANDARD and name in statsmod.STANDARD_ONLY:
+            results.append({"name": name, "title": f"{name} (not applicable)",
+                            "markdown": f"_This section applies to 3n+1 only;"
+                                        f" skipped for {amap.name}._",
+                            "data": {}})
+            continue
         try:
             if name in statsmod.SECTIONS:
                 results.append(statsmod.SECTIONS[name](conn))
-            elif name in statsmod.SAMPLED_SECTIONS:
+            elif (name in statsmod.SAMPLED_SECTIONS
+                  or name in statsmod.OPT_IN_SAMPLED):
                 if engine is None:
-                    engine = CollatzEngine()
+                    engine = CollatzEngine(amap=amap)
                     starts = statsmod.sample_starts(conn, sample, seed)
-                results.append(statsmod.SAMPLED_SECTIONS[name](engine, starts))
+                fn = (statsmod.SAMPLED_SECTIONS.get(name)
+                      or statsmod.OPT_IN_SAMPLED[name])
+                results.append(fn(engine, starts))
             elif name in statsmod.HYBRID_SECTIONS:
                 # full-scan sections: never part of 'all', opt-in by name
                 results.append(statsmod.HYBRID_SECTIONS[name](conn))
@@ -421,10 +480,11 @@ def _collect_sections(conn, sections_arg, sample, seed):
 
 
 def cmd_stats(args) -> int:
-    conn = _require_db(args.db)
+    conn = _require_db(args.db, args.amap)
     if conn is None:
         return 1
-    results = _collect_sections(conn, args.sections, args.sample, args.seed)
+    results = _collect_sections(conn, args.sections, args.sample, args.seed,
+                                args.amap)
     for r in results:
         print(f"\n{'=' * 70}\n{r['title']}\n{'=' * 70}")
         print(r["markdown"])
@@ -439,11 +499,12 @@ def cmd_records(args) -> int:
     print(r["markdown"])
     return 0
 def cmd_report(args) -> int:
-    conn = _require_db(args.db)
+    conn = _require_db(args.db, args.amap)
     if conn is None:
         return 1
     print("computing statistics...", file=sys.stderr)
-    results = _collect_sections(conn, args.sections, args.sample, args.seed)
+    results = _collect_sections(conn, args.sections, args.sample, args.seed,
+                                args.amap)
     chart_paths = []
     real_paths = []
     if not args.no_charts:
