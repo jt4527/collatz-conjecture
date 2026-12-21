@@ -2012,3 +2012,140 @@ def walk_validation(engine: CollatzEngine, starts: List[int],
                  "bands": bands, "weighted_mae_m0": w0,
                  "weighted_mae_m1": w1, "weighted_mae_m2": w2},
     }
+
+# --------------------------------------------------------------------------
+# Map comparison (3n+1 vs 3n-1 control) and cycle basins
+# --------------------------------------------------------------------------
+
+def map_comparison(engine: CollatzEngine, starts: List[int],
+                   maps=None, mod: int = 256, k_max: int = 160) -> Dict:
+    """Glide-tail model fits (M2, M3, M4) for several maps on the same starts.
+
+    Runs :func:`class_walk_validation` once per map with a fresh engine (the
+    passed engine is not used). The fit errors use k = 1..min(k_max, 160),
+    so k_max = 160 gives the same numbers as the default 300.
+    """
+    from .maps import MINUS
+    maps = tuple(maps) if maps else (STANDARD, MINUS)
+    keys = ("sample", "mae_m2", "mae_m3", "mae_m4", "mae_m3_class",
+            "mae_m4_class")
+    out: Dict[str, Dict] = {}
+    for m in maps:
+        r = class_walk_validation(CollatzEngine(amap=m), starts,
+                                  k_max=k_max, mod=mod, amap=m)
+        d = r["data"]
+        out[m.name] = {k: d.get(k, 0) for k in keys}
+    md = [f"Glide-tail model fits on the same {len(starts):,} sampled starts, "
+          f"classes mod {mod}, mean absolute error over k = 1..{min(k_max, 160)}.\n",
+          "| map | sample | M2 aggregate | M3 aggregate | M4 aggregate | "
+          "M3 per-class | M4 per-class |",
+          "|---|---:|---:|---:|---:|---:|---:|"]
+    for name, v in out.items():
+        md.append(f"| {name} | {v['sample']:,} | {v['mae_m2']:.3g} | "
+                  f"{v['mae_m3']:.3g} | {v['mae_m4']:.3g} | "
+                  f"{v['mae_m3_class']:.3g} | {v['mae_m4_class']:.3g} |")
+    names = list(out)
+    if len(names) >= 2 and out[names[0]]["mae_m4_class"]:
+        ratio = out[names[1]]["mae_m4_class"] / out[names[0]]["mae_m4_class"]
+        md.append(f"\nM4 per-class error for {names[1]} is {ratio:.2f}x "
+                  f"that of {names[0]}.")
+    return {"name": "map_comparison", "title": "Model fits by map",
+            "markdown": "\n".join(md), "data": {"maps": out}}
+
+
+def _range_totals(conn, lo: int, hi: int, mod: int):
+    """Rows per decimal band and per class mod ``mod`` (exact; uses
+    arithmetic when the logged starts are the contiguous range lo..hi)."""
+    n = conn.execute("SELECT COUNT(*) FROM sequences").fetchone()[0]
+    if n == hi - lo + 1:
+        bands: Dict[int, int] = {}
+        d = len(str(lo))
+        while 10 ** (d - 1) <= hi:
+            a, b = max(lo, 10 ** (d - 1)), min(hi, 10 ** d - 1)
+            if a <= b:
+                bands[d] = b - a + 1
+            d += 1
+
+        def upto(x, c):   # count of k in [0, x] with k % mod == c
+            return 0 if x < c else (x - c) // mod + 1
+        classes = {c: upto(hi, c) - upto(lo - 1, c) for c in range(mod)}
+        return n, bands, classes
+    bands = dict(conn.execute(
+        "SELECT length(start), COUNT(*) FROM sequences GROUP BY 1"))
+    classes = {c: 0 for c in range(mod)}
+    classes.update(conn.execute(
+        f"SELECT start % {mod}, COUNT(*) FROM sequences GROUP BY 1"))
+    return n, bands, classes
+
+
+def cycle_basins(conn, mod: int = 256) -> Dict:
+    """Share of starts ending in each cycle - overall, by decimal digit
+    length, and by residue class mod ``mod`` (non-standard-map databases)."""
+    has = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table'"
+                       " AND name='cycle_starts'").fetchone()
+    if not has:
+        return {"name": "cycle_basins", "title": "Cycle basins",
+                "markdown": "_Not a non-standard-map database._", "data": {}}
+    lo, hi = start_bounds(conn)
+    if lo is None:
+        return {"name": "cycle_basins", "title": "Cycle basins",
+                "markdown": "_No rows logged._", "data": {}}
+    n, band_tot, class_tot = _range_totals(conn, lo, hi, mod)
+    guard = conn.execute("SELECT start FROM sequences"
+                         " WHERE guard_hit IS NOT NULL").fetchall()
+    by_band: Dict[int, Dict[int, int]] = {}
+    by_class: Dict[int, Dict[int, int]] = {c: {} for c in range(mod)}
+    by_cycle: Dict[int, int] = {}
+    for cyc, length, cls, k in conn.execute(
+            f"SELECT cycle, length(start), start % {mod}, COUNT(*)"
+            " FROM cycle_starts GROUP BY 1, 2, 3"):
+        by_cycle[cyc] = by_cycle.get(cyc, 0) + k
+        by_band.setdefault(length, {})
+        by_band[length][cyc] = by_band[length].get(cyc, 0) + k
+        by_class[cls][cyc] = by_class[cls].get(cyc, 0) + k
+    for (s,) in guard:   # unresolved rows: cycle 0, not counted as cycle 1
+        by_cycle[0] = by_cycle.get(0, 0) + 1
+        by_band.setdefault(len(str(s)), {})
+        by_band[len(str(s))][0] = by_band[len(str(s))].get(0, 0) + 1
+        by_class[s % mod][0] = by_class[s % mod].get(0, 0) + 1
+    by_cycle[1] = n - sum(by_cycle.values())
+    for d, tot in band_tot.items():
+        row = by_band.setdefault(d, {})
+        row[1] = tot - sum(row.values())
+    for c, tot in class_tot.items():
+        by_class[c][1] = tot - sum(by_class[c].values())
+    cycles = sorted(by_cycle)
+
+    def pct(k, t):
+        return f"{100 * k / t:.2f}%" if t else "-"
+
+    md = [f"Starts {lo:,} - {hi:,} ({n:,} rows). Cycles are named by their "
+          "smallest member; 0 = unresolved (guard).\n",
+          "| cycle | starts | share |", "|---:|---:|---:|"]
+    for c in cycles:
+        md.append(f"| {c} | {by_cycle[c]:,} | {pct(by_cycle[c], n)} |")
+    md += ["\n**By digit length of the start**\n",
+           "| digits | starts | " + " | ".join(f"cycle {c}" for c in cycles)
+           + " |", "|---:|---:|" + "---:|" * len(cycles)]
+    for d in sorted(by_band):
+        tot = sum(by_band[d].values())
+        md.append(f"| {d} | {tot:,} | " + " | ".join(
+            pct(by_band[d].get(c, 0), tot) for c in cycles) + " |")
+
+    def nontrivial(c):
+        tot = sum(by_class[c].values())
+        return (tot - by_class[c].get(1, 0)) / tot if tot else 0.0
+    ranked = sorted(range(mod), key=nontrivial, reverse=True)
+    md += [f"\n**Residue classes mod {mod}: highest and lowest share ending "
+           "outside the cycle through 1**\n",
+           "| class | starts | non-trivial share | " + " | ".join(
+               f"cycle {c}" for c in cycles) + " |",
+           "|---:|---:|---:|" + "---:|" * len(cycles)]
+    for c in ranked[:8] + ranked[-8:]:
+        tot = sum(by_class[c].values())
+        md.append(f"| {c} | {tot:,} | {100 * nontrivial(c):.2f}% | " + " | ".join(
+            pct(by_class[c].get(k, 0), tot) for k in cycles) + " |")
+    return {"name": "cycle_basins", "title": "Cycle basins",
+            "markdown": "\n".join(md),
+            "data": {"total": n, "by_cycle": by_cycle, "by_band": by_band,
+                     "by_class": by_class}}

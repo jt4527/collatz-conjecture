@@ -451,11 +451,14 @@ def _collect_sections(conn, sections_arg, sample, seed, amap=STANDARD):
         try:
             if name in statsmod.SECTIONS:
                 results.append(statsmod.SECTIONS[name](conn))
-            elif name in statsmod.SAMPLED_SECTIONS:
+            elif (name in statsmod.SAMPLED_SECTIONS
+                  or name in statsmod.OPT_IN_SAMPLED):
                 if engine is None:
                     engine = CollatzEngine(amap=amap)
                     starts = statsmod.sample_starts(conn, sample, seed)
-                results.append(statsmod.SAMPLED_SECTIONS[name](engine, starts))
+                fn = (statsmod.SAMPLED_SECTIONS.get(name)
+                      or statsmod.OPT_IN_SAMPLED[name])
+                results.append(fn(engine, starts))
             elif name in statsmod.HYBRID_SECTIONS:
                 # full-scan sections: never part of 'all', opt-in by name
                 results.append(statsmod.HYBRID_SECTIONS[name](conn))

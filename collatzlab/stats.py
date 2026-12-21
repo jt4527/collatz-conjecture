@@ -19,6 +19,7 @@ from typing import Dict, List
 
 from .engine import CollatzEngine
 from .experiments import (champion_extremes, class_walk_population,  # noqa: F401
+                          cycle_basins, map_comparison,
                           class_walk_validation,
                           cycle_gaps,
                           cycle_nearmiss, cycle_theory,
@@ -619,6 +620,7 @@ SECTIONS = {
     "regression": log_regression,
     "glide_residue": glide_residue,
     "champion_extremes": champion_extremes,
+    "cycle_basins": cycle_basins,
 }
 # Trajectory-sampling sections are wired up by the CLI (they need an engine).
 SAMPLED_SECTIONS = {
@@ -635,6 +637,11 @@ SAMPLED_SECTIONS = {
 }
 # Full-scan sections: named explicitly only (they read every logged row,
 # so they are deliberately excluded from the default "all" set).
+# Sampled sections that are expensive (several full model DPs): named
+# explicitly only, never part of "all".
+OPT_IN_SAMPLED = {
+    "map_comparison": map_comparison,
+}
 HYBRID_SECTIONS = {
     "class_walk_population": class_walk_population,
 }
