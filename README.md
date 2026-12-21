@@ -91,6 +91,40 @@ Expensive aggregates are computed once in the background and cached (the
 API answers `202 {"status": "computing"}` until ready), so the UI stays
 responsive even over billion-row databases. Everything is read-only.
 
+### Other maps (`--map`)
+
+Every scan and analysis command (`run`, `resume`, `status`, `trajectory`,
+`stats`, `report`) takes `--map`, for maps of the form n -> an+b on odd n
+(a odd, b odd). The default is `3n+1`, which behaves exactly as before.
+The control map `3n-1` (= 3n+1 on the negative integers) has three known
+cycles, with smallest members 1, 5 and 17.
+
+```sh
+python3 -m collatzlab run --map 3n-1 --end 100000000 --workers 2
+python3 -m collatzlab status --map 3n-1
+python3 -m collatzlab stats --map 3n-1 --sections cycle_basins
+python3 -m collatzlab stats --map 3n-1 --sections map_comparison --sample 200000
+```
+
+* Each map has its own database. Without `--db`, non-default maps use
+  `/mnt/data/collatzDatabase/collatz_<map>.db` (e.g. `collatz_3n-1.db`).
+  Opening a database with the wrong `--map` is refused (exit code 2).
+* An orbit ends at the smallest member of the cycle it reaches; `steps`
+  counts the steps to get there (for 3n+1 this is the usual total
+  stopping time). Starts that end in a cycle other than the one through 1
+  get a row in the `cycle_starts` table (`start`, `cycle`).
+* `glide` is NULL with no guard flag when an orbit never drops below its
+  start (the cycle minima 5 and 17 under 3n-1).
+* A cycle not found at start-up is detected when an orbit hits the step
+  guard, recorded in `meta.cycles_discovered`, and reported by `run`.
+* Sections: `cycle_basins` (share of starts per cycle, by digit length
+  and residue class mod 256) and `map_comparison` (M2/M3/M4 glide-tail
+  fits for 3n+1 and 3n-1 on the same sample; opt-in by name because it
+  runs two full model DPs).
+
+Results for 1 .. 100,000,000 under 3n-1 are in
+`reports/cycle_basins_3n-1.md` and `reports/map_comparison.md`.
+
 ### What gets logged
 
 SQLite database (`collatz_lab.db` by default; WAL mode):
