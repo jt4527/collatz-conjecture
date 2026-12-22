@@ -169,6 +169,30 @@ def _compute_chunk(task):
     return rows, guard, list(engine.new_cycles[known_before:])
 
 
+def _bounded_imap(pool, func, tasks, window: int):
+    """Like ``pool.imap`` (results in task order) but with backpressure.
+
+    ``pool.imap`` keeps handing out tasks and unpickling finished results no
+    matter how far the consumer has fallen behind, so a writer slower than
+    the workers lets finished chunks pile up in memory without limit. Here at
+    most ``window`` tasks are submitted and not yet consumed at any time.
+    """
+    from collections import deque
+    window = max(1, window)
+    it = iter(tasks)
+    pending = deque()
+    for task in it:
+        pending.append(pool.apply_async(func, (task,)))
+        if len(pending) >= window:
+            break
+    while pending:
+        result = pending.popleft().get()
+        for task in it:
+            pending.append(pool.apply_async(func, (task,)))
+            break
+        yield result
+
+
 def run_range_parallel(conn, start: int, end: int, *,
                        workers: int = 4,
                        chunk_size: int = 250_000,
@@ -215,8 +239,11 @@ def run_range_parallel(conn, start: int, end: int, *,
     try:
         tasks = ((lo, hi, cache_bound, max_steps, amap.a, amap.b)
                  for lo, hi in chunks)
+        # At most workers + 1 chunks are computed ahead of the writer, so
+        # memory stays bounded however much faster the workers are.
         for (lo, hi), (rows, guard, found) in zip(
-                chunks, pool.imap(_compute_chunk, tasks)):
+                chunks, _bounded_imap(pool, _compute_chunk, tasks,
+                                      workers + 1)):
             for row in rows:
                 cyc = row[7]
                 if row[6] is None:          # resolved
