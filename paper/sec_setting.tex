@@ -1,0 +1,36 @@
+\section{Setting and notation}\label{sec:setting}
+
+For an odd integer $b$ let
+\[
+  T_b(n) = \begin{cases} 3n+b, & n \text{ odd},\\ n/2, & n \text{ even}.\end{cases}
+\]
+We study $b=-1$ and $b=5$ on the positive integers. A \emph{cycle} is a
+periodic orbit; we name it by its least element, its \emph{minimum}.
+The positive cycles found by searching all starts up to $1000$ are:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+map & cycle minima\\
+\midrule
+$3n-1$ & $1,\ 5,\ 17$ \quad (lengths $2$, $5$, $18$ steps of $T_{-1}$)\\
+$3n+5$ & $1,\ 5,\ 19,\ 23,\ 187,\ 347$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The \emph{basin} $G_m$ of the cycle with minimum $m$ is the set
+of $n\ge1$ whose orbit reaches that cycle. Each basin is completely
+invariant: $n\in G_m$ if and only if $T_b(n)\in G_m$. In particular
+$n\in G_m \iff 2n\in G_m$, and for odd $n$, $n\in G_m\iff 3n+b\in G_m$.
+
+For $3n+5$ the basin of $5$ is exactly the set of positive multiples of
+$5$: if $5\mid n$ then $5\mid T_5(n)$, and conversely if $5\nmid n$ then
+$5\nmid T_5(n)$, so orbits never enter or leave the multiples of $5$, and
+the only cycle among them is the one through $5$ (it is $5\cdot$ the
+cycle of $1$ under $3n+1$). Its density is exactly $1/5$, with no
+fluctuation, which makes it a useful control.
+
+We write $S_m(N)=\#\{n\le N: n\in G_m\}$ for the count of a basin and
+$S_m(N)/N$ for its \emph{share} up to $N$. For a window $W$ of starts,
+the share in $W$ is the fraction of $n\in W$ lying in $G_m$.

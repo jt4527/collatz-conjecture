@@ -1,0 +1,98 @@
+\section{A numerical test of the Petojevi\'c--Tamura density formula}\label{sec:prop}
+
+We summarise only what we use from~\cite{PT}, in our notation, for the
+$3x-1$ map; the reader should consult~\cite[\S\S5, 12]{PT} for the exact
+statements. For a completely invariant set $G$ let $F(x)$ count the
+elements of $G$ up to $x$ and let $F_2(x)$ count those in the residue
+class that the backward odd branch reaches (for $3x-1$, the class
+$1 \bmod 3$). Define
+\[
+  \Delta(y) = \int_1^{y} \frac{F_2(x) - F(x)/3}{x^2}\,dx .
+\]
+Petojevi\'c and Tamura show that $\Delta$ is bounded and, under their
+hypotheses, converges; Proposition~12.35 of~\cite{PT} then expresses the
+natural density as
+\begin{equation}\label{eq:PT}
+  d(G) = \frac{2c_G + 3\Delta(\infty)}{\log(4/3)},
+  \qquad c_G = \int_1^\infty \frac{E(x)}{x^2}\,dx ,
+\end{equation}
+where $E$ is the endpoint error in the identity
+\begin{equation}\label{eq:E}
+  F(x) - F(x/2) - \tfrac13 F(3x/2) = D(3x/2) + E(x),
+  \qquad D = F_2 - F/3,
+\end{equation}
+used in the proof of~\cite[Prop.~12.35]{PT}. In~\cite[Remark~12.36]{PT}
+this error is made explicit for the orientation of $3x+1$: for a
+completely invariant $G$ it is
+$E(x)=\sum_{n\in G_2}\mathbf 1_{[(2n-1)/3,\,2n/3)}(x)$, giving
+$c_G=\sum_{n\in G_2} 3/(2n(2n-1))$, where $G_2$ is the part of $G$ in
+the class reached by the odd branch.
+
+For $3x-1$ we need the corresponding expression, which~\cite{PT} does
+not write out; the proof of their Corollary~12.34 notes only that the
+signs change. It follows directly. Since $n\in G\iff 2n\in G$, the left
+side of~\eqref{eq:E} equals the number of odd $n\le x$ in $G$, minus
+$F_2(3x/2)$. An odd $n$ lies in $G$ if and only if $(3n-1)/2$ does, and
+$n\mapsto(3n-1)/2$ maps the odd numbers up to $x$ onto the numbers
+$\equiv 1 \pmod 3$ up to $(3x-1)/2$. So the number of odd $n\le x$ in
+$G$ is $F_2((3x-1)/2)$, and
+\[
+  E(x) = F_2\!\left(\tfrac{3x-1}{2}\right) - F_2\!\left(\tfrac{3x}{2}\right)
+       = -\sum_{n\in G_2}\mathbf 1_{[2n/3,\,(2n+1)/3)}(x),
+\]
+with $G_2$ now the elements of $G$ congruent to $1 \bmod 3$. The
+interval sits on the other side of $2n/3$ and the sign is reversed,
+compared with $3x+1$. Integrating against $x^{-2}$ over $[1,\infty)$,
+where only $n\ge2$ contribute,
+\[
+  c_G = -\sum_{\substack{n\in G_2\\ n\ge 2}} \frac{3}{2n(2n+1)} .
+\]
+
+\paragraph{Computation.} From the basin data we computed $\Delta(y)$
+exactly as a step-function integral, and $c_G$ by the sum above, for the
+three basins up to $y=10^9$. As a consistency check we evaluated
+identity~\eqref{eq:E}, with this $E$, at $20{,}000$ random points per
+basin, with no failures. Near $10^9$, $\Delta(y)$ changes by about
+$2\times10^{-6}$ per doubling, so we take $\Delta(10^9)$ for
+$\Delta(\infty)$.
+
+\begin{table}[ht]
+\centering
+\caption{Inputs to \eqref{eq:PT} and the resulting densities for the
+$3n-1$ basins, against the shares measured up to $10^9$.}\label{tab:PT}
+\begin{tabular}{lrrrrr}
+\toprule
+basin & $c_G$ & $\Delta(10^9)$ & \eqref{eq:PT} & with endpoint term & measured\\
+\midrule
+$1$  & $-0.048272$ & $0.39686$ & $380.29\%$ & $32.6875\%$ & $32.6869\%$\\
+$5$  & $-0.030462$ & $0.05148$ & $32.5067\%$ & --- & $32.4952\%$\\
+$17$ & $-0.005527$ & $0.03706$ & $34.8044\%$ & --- & $34.8179\%$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Results.} Table~\ref{tab:PT} shows the outcome. For the basins
+of $5$ and $17$ formula~\eqref{eq:PT} agrees with the measured shares to
+about $0.01$ percentage points, which is the size of the remaining
+fluctuation in the shares at $10^9$ (Section~\ref{sec:osc}). For the
+basin of $1$ it gives a value above $100\%$.
+
+\paragraph{The endpoint term.} The derivation on~\cite[p.~60]{PT} uses
+that $F_2$ vanishes on $[1,3/2]$. This holds for the basins of $5$ and
+$17$, whose smallest elements in the class $1 \bmod 3$ are larger than
+$3/2$. It fails for the basin of $1$, because $1$ itself lies in that
+basin and $1\equiv 1 \pmod 3$; then $F_2=1$ on $[1,3/2)$, and $3\Delta$
+picks up the extra amount
+\[
+  3\int_1^{3/2} \frac{dx}{x^2} = 1 .
+\]
+Removing it, that is, replacing the numerator of~\eqref{eq:PT} by
+$2c_G + 3\Delta(\infty) - 1$, gives $32.6875\%$ against the measured
+$32.6869\%$. The three predicted densities then sum to $99.9986\%$.
+
+\begin{remark}
+This correction concerns only the bookkeeping of one boundary interval;
+it does not affect the main results of~\cite{PT}. Corollary~12.34
+of~\cite{PT}, which gives natural density for the $3x-1$ basins, is
+conditional on the logarithmic-density result of Sultanow~\cite{Sultanow}.
+\end{remark}
