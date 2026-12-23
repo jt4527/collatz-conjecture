@@ -1,103 +1,115 @@
 \documentclass[11pt]{article}
 \usepackage[a4paper,margin=1in]{geometry}
 \usepackage{amsmath,amssymb,amsthm,booktabs,graphicx}
+\usepackage[hidelinks]{hyperref}
 
-\newtheorem{theorem}{Theorem}
 \newtheorem{proposition}{Proposition}
-\newtheorem{lemma}{Lemma}
 \newtheorem{conjecture}{Conjecture}
 \theoremstyle{remark}
 \newtheorem{remark}{Remark}
 
 \newcommand{\Z}{\mathbb{Z}}
-\newcommand{\glide}{\tau}
-\newcommand{\Lam}{\Lambda}
+\newcommand{\N}{\mathbb{N}}
+\makeatletter
+\newcommand{\tabinput}[1]{\@@input #1 }
+\makeatother
 
-\title{A quantitative decomposition of Collatz glide times:\\
-correlated walks, residue classes, and extremes at $5\times 10^9$ scale}
+\title{Basin densities and log-periodic oscillation\\
+for the $3n-1$ and $3n+5$ maps up to $10^9$}
 \author{James Turley\\
   \small The Open University, Milton Keynes, UK}
-\date{Draft of November 6, 2026}
+\date{Draft of December 23, 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-The glide (dropping time) of the $3n+1$ map---the first iterate below the
-starting value---is one of the most studied statistics of the Collatz
-problem.  We decompose its distribution into three computable effects:
-the parity correlation of the raw map (an up-step is always followed by
-a down-step), residue-class structure modulo $2^r$, and their interplay
-under first-passage killing.  The decomposition yields exact dynamic
-programmes: the correlated walk (M2), the class mixture (M3), and the
-residue-automaton walk (M4), a killed Markov chain on $\Z/2^r\Z$.
-Validated against a verified database of $1$--$5\times10^9$ trajectories
-(4{,}767{,}734{,}219 with recorded glide; population aggregates, no
-sampling noise), M4 reproduces the per-class glide tails to a mean
-absolute error of $8.1\times10^{-7}$ versus $1.16\times10^{-2}$ for the
-class mixture ($14{,}370\times$), and matches the heaviest-class tail
-probabilities to four decimal places.  We prove that the centred parity
-autocorrelation of the residue chain is exactly $a(k)=(-1/2)^k$---a
-quantitative mixing law for the chain of Matthews---and identify the
-mechanism behind the heavy tail: the longest glide classes are exactly
-the long $UDU\!\ldots$ alternators, each up--down pair multiplying the
-value by $3/2$.  Extremal statistics (champions, band maxima) and the
-cycle side (near-returns limited by convergent gaps of $\log_2 3$; the
-Simons--de Weger gap equations reproduced as tested code) complete the
-picture.  All results are reproducible from a tested open-source
-pipeline over a $5\times10^9$-row verified dataset.
+For the maps $n\mapsto 3n+b$ ($n$ odd), $n\mapsto n/2$ ($n$ even) with
+$b=-1$ and $b=5$ we determine, for every $n\le 10^9$, which cycle the
+orbit of $n$ reaches. No new cycles appear. The three positive cycles of
+$3n-1$ (minima $1$, $5$, $17$) receive $32.687\%$, $32.495\%$ and
+$34.818\%$ of the starts, independently of residue modulo $3$, $9$, $27$
+and $256$. We use these counts to test the density formula of
+Petojevi\'c and Tamura, which expresses each basin's density through an
+integral $\Delta(y)$ and a constant $c_G$. Computed to $10^9$, the
+formula matches the basins of $5$ and $17$ to about $0.01$ percentage
+points, and matches the basin of $1$ to $0.0006$ points once an endpoint
+term is added that arises because $1\equiv 1 \pmod 3$ lies in that basin.
+Locally, the shares are far from constant: in short windows of $\log n$
+the share of each basin swings by tens of percentage points, with
+periods of $1/12$, $1/53$ and $1/106$ of a doubling. A heuristic
+merging relation, $f(x)\approx\tfrac12 f(x/2)+\tfrac12 f(3x/2)$, fits
+the windowed shares with correlation $0.96$--$0.99$. Its characteristic
+equation has near-neutral roots exactly where $k\log_2(3/2)$ is close to
+an integer, and the decay rates of these roots predict the measured fade
+of each period per doubling, for both maps, to within a few tenths of a
+percentage point. The basin of $5$ under $3n+5$ (the multiples of $5$)
+serves as an exact control with no oscillation.
 \end{abstract}
 
 \medskip
-\noindent\textbf{Key words and phrases.} Collatz problem, glide time,
-stopping time, first-passage time, Markov chains, extreme value
-statistics, experimental mathematics.
+\noindent\textbf{Key words and phrases.} Collatz problem, $3x-1$ map,
+$3x+c$ maps, cycles, basins of attraction, natural density, renewal
+equation, experimental mathematics.
 
 \noindent\textbf{2020 Mathematics Subject Classification.} Primary:
-11B37, 60J10; Secondary: 11B50, 60G70.
+11B83; Secondary: 37P99, 11Y55.
 
 \input{sec_intro}
-\input{sec_related}
-\input{sec_methods}
-\input{sec_results_glide}
-\input{sec_results_extremes}
+\input{sec_setting}
+\input{sec_compute}
+\input{sec_densities}
+\input{sec_prop}
+\input{sec_oscillation}
 \input{sec_discussion}
 
+\section*{Data and code availability}
+The engine, tests and analysis scripts are in the author's repository
+\texttt{collatz-conjecture} (package \texttt{collatzlab}, option
+\texttt{--map}); the block counts behind every table and figure, and the
+script that turns them into the tables and figures, are in the
+folder \texttt{paper/data} and the script
+\texttt{make\_tables\_figures.py} beside the paper.
+
+\section*{Use of AI tools}
+This work made substantial use of Claude (Anthropic), a large language
+model, used as an agentic assistant. It wrote and tested the code that
+extends the engine to the maps $3n+b$, and the analysis scripts behind
+every table and figure. It proposed and carried out the analyses of
+Sections~\ref{sec:prop} and~\ref{sec:osc}: the computation of
+$\Delta(y)$ and $c_G$, the endpoint term for the basin of $1$, the
+Fourier analysis of local shares, the merging relation and its
+characteristic equation. It drafted the text of this paper. The author
+chose the questions and directed the work, ran the computations to
+$10^9$ on his own machine, checked the endpoint term against the
+argument on p.~60 of~\cite{PT}, and revised the text. The author takes
+full responsibility for the content, including any errors.
+
+\section*{Acknowledgements}
+The author thanks Christian Hercher for reading an earlier draft.
+
 \begin{thebibliography}{99}
-\bibitem{terras76} R. Terras, \emph{A stopping time problem on the
-  positive integers}, Acta Arith. \textbf{30} (1976), 241--252.
-\bibitem{crandall78} R. Crandall, \emph{On the ``$3x+1$'' problem},
-  Math. Comp. \textbf{32} (1978), 1281--1292.
-\bibitem{steiner77} R. P. Steiner, \emph{A theorem on the syracuse
-  problem}, Congressus Numer. \textbf{20} (1977), 585--589.
-\bibitem{eliahou93} D. Eliahou, \emph{The $3x+1$ problem: new lower
-  bounds on nontrivial cycle lengths}, Discrete Math. \textbf{118}
-  (1993), 45--56.
-\bibitem{simonsdeweger05} J. Simons and B. de Weger, \emph{Theoretical
-  and computational bounds for $m$-cycles of the $3n+1$ problem},
-  Acta Arith. \textbf{117} (2005), 51--70.
-\bibitem{simonsdeweger10} J. Simons and B. de Weger, \emph{Theoretical
-  and computational bounds for $m$-cycles of the $3n+1$ problem},
-  author preprint version 1.44 (August 31, 2010)---updated version of
- ~\cite{simonsdeweger05} with stronger $m$-bounds and candidate tables.
-\bibitem{lk09} J. C. Lagarias and A. Kontorovich, \emph{Stochastic
-  models for the $3x+1$ and $5x+1$ problems and related problems},
-  preprint, arXiv:0910.1944 (2009).
-\bibitem{matthews11} K. R. Matthews, \emph{Generalized $(3x+1)$
-  mappings: Markov chains and ergodic theory}, unpublished note
-  (6 May 2011), zbMATH DE~851470.
-\bibitem{mw84} K. R. Matthews and A. M. Watts, \emph{A generalization
-  of Hasse's generalization of the Syracuse algorithm}, Acta Arith.
-  \textbf{43} (1984), 167--175.
-\bibitem{leigh86} G. M. Leigh, \emph{A Markov process underlying the
-  generalized Syracuse algorithm}, Acta Arith. \textbf{46} (1986),
-  125--143.
-\bibitem{hercher23} C. Hercher, \emph{There are no Collatz $m$-cycles
-  with $m \le 91$}, J. Integer Seq. \textbf{26} (2023), Paper No.\
-  23.3.5; corrigendum (2026).
-\bibitem{tao22} T. Tao, \emph{Almost all orbits of the Collatz map
-  attain almost bounded values}, Forum Math. Pi \textbf{10} (2022),
-  Paper No.~e12.
+\bibitem{Barina} D.~Barina, Improved verification limit for the convergence
+  of the Collatz conjecture, \emph{J. Supercomputing} \textbf{81} (2025), 810.
+\bibitem{Everett} C.~J.~Everett, Iteration of the number-theoretic function
+  $f(2n)=n$, $f(2n+1)=3n+2$, \emph{Adv. Math.} \textbf{25} (1977), 42--45.
+\bibitem{Feller} W.~Feller, \emph{An Introduction to Probability Theory and
+  Its Applications}, Vol.~I, 3rd ed., Wiley, 1968.
+\bibitem{GGM} F.~Gon\c{c}alves, R.~Greenfeld, J.~Madrid, Generalized Collatz
+  maps with almost bounded orbits, \emph{Indiana Univ. Math. J.}
+  \textbf{74} (2025), 1--46; arXiv:2111.06170.
+\bibitem{Lagarias} J.~C.~Lagarias, The $3x+1$ problem and its
+  generalizations, \emph{Amer. Math. Monthly} \textbf{92} (1985), 3--23.
+\bibitem{PT} M.~Petojevi\'c, Y.~Tamura, Coalescence of orbits, natural
+  density of invariant sets and primes for Collatz-type maps, preprint,
+  arXiv:2611.39424v1, 2026.
+\bibitem{Sultanow} E.~Sultanow, Same shadows, different forests: cycles and
+  basin densities of Collatz-type maps, preprint, Preprints.org (2026),
+  doi:10.20944/preprints202610.2552.
+\bibitem{Tao} T.~Tao, Almost all orbits of the Collatz map attain almost
+  bounded values, \emph{Forum Math. Pi} \textbf{10} (2022), e12.
+\bibitem{Terras} R.~Terras, A stopping time problem on the positive
+  integers, \emph{Acta Arith.} \textbf{30} (1976), 241--252.
 \end{thebibliography}
 
 \end{document}

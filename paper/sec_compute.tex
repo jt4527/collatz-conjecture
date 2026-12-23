@@ -1,0 +1,24 @@
+\section{Computation}\label{sec:compute}
+
+The engine iterates $T_b$ from each start $n$ until the orbit reaches a
+known cycle minimum, using a cache of resolved starts below a bound and
+Brent's algorithm to detect any cycle not in the list. It records, for
+every start, the minimum of the cycle reached. A guard on the number of
+steps marks any start that does not resolve; none did.
+
+\begin{itemize}
+\item $3n-1$: all $n\in[1,10^9]$; every start reached one of the cycles
+  with minima $1$, $5$, $17$; no new cycle was found.
+\item $3n+5$: all $n\in[1,10^9]$; every start reached one of the six
+  listed cycles; no new cycle was found.
+\end{itemize}
+
+For the analysis we sum the counts in blocks of $10^4$ consecutive starts,
+giving $10^5$ blocks per map. All tables and figures are computed from
+these block counts.
+
+\paragraph{Checks.} The generalised engine reproduces the existing
+$3n+1$ results exactly (same checksum over the test range). For $3n+5$
+the basin of $5$ must contain exactly the multiples of $5$; it contains
+$200{,}000{,}000$ starts up to $10^9$, as it should, and in every block it
+contains exactly the multiples of $5$ that the block holds.

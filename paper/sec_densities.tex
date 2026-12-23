@@ -1,0 +1,31 @@
+\section{Basin densities to $10^9$}\label{sec:densities}
+
+\begin{table}[ht]
+\centering
+\caption{Basin counts and shares for $n\le 10^9$.}\label{tab:shares}
+\begin{tabular}{llrr}
+\toprule
+map & cycle minimum & starts & share\\
+\midrule
+\tabinput{tables/shares.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:shares} gives the counts. For $3n-1$ the three shares are
+close to a third each, as~\cite{GGM} observed, but they are not equal:
+the basin of $17$ is about $2.3$ percentage points larger than the other
+two. For $3n+5$ the basin of $19$ takes almost half of all starts.
+
+\paragraph{No dependence on residue.} For $3n-1$ up to $10^8$ we compared
+the basin counts across residue classes modulo $3$, $9$, $27$ and $256$
+with a $\chi^2$ test of independence. The statistics were $2$ on $4$
+degrees of freedom (mod $3$), $7$ on $16$ (mod $9$), $21$ on $52$
+(mod $27$) and $555.9$ on $510$ (mod $256$): none is significant. Knowing
+$n$ modulo a small modulus tells one essentially nothing about its basin.
+
+\paragraph{Strong dependence on position.} The same test across the $100$
+blocks of $10^6$ consecutive starts up to $10^8$ gives $\chi^2 = 603{,}043$ on $198$
+degrees of freedom. Neighbouring integers tend to share a basin far more
+than independent draws would. Section~\ref{sec:osc} shows that this
+clustering has a regular structure on a logarithmic scale.

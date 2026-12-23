@@ -1,73 +1,37 @@
-\section{Discussion}
-\label{sec:discussion}
+\section{Discussion}\label{sec:discussion}
 
-\paragraph{Why the i.i.d.\ models fail, and where they suffice.}
-Lagarias and Kontorovich observe that their backward, correlated
-branching models yield the \emph{same} extremal constant as the
-independent ones---correlations wash out of the constant.  Our results
-complete the picture from the forward side: correlations are invisible
-in extremal \emph{constants} but decide distributional \emph{shape}.
-The parity correlation alone is worth $30\times$ in tail accuracy; the
-residue-conditioned dynamics a further $14{,}370\times$ per-class at
-population scale.  Constants are robust; distributions are not.
+\paragraph{Renewal structure.} Relation~\eqref{eq:merge} is a two-sided
+renewal-type equation on the logarithmic scale, and~\eqref{eq:char} is
+its characteristic equation; compare the treatment of renewal equations
+and their non-lattice and nearly lattice behaviour in
+Feller~\cite{Feller}. That all non-zero roots seem to have negative real
+part is consistent with the existence of natural densities proved or
+conditionally proved in~\cite{PT,Sultanow}: oscillations fade, but some
+very slowly. The next convergent of $\alpha$, $179/306$, gives a root with
+fade of only $-0.12\%$ per doubling, and $200$ and $253$ give $-2.5\%$
+and $-1.0\%$; we have not tried to resolve the period $1/306$, which
+needs finer windows than our blocks allow at small $n$.
 
-\paragraph{A quantitative mixing law.}
-Matthews~\cite{matthews11} proves strong mixing for the $d$-adic
-extension of generalized Collatz maps qualitatively.  Proposition~\ref{prop:ladder}
-quantifies it for the parity observable of the standard map: the mixing
-rate is exactly $1/2$ per step, $a(k) = (-1/2)^k$.  Moreover, in
-Matthews' own Haar-measure setting the Bernoulli top-bit model of M4 is
-\emph{exact}, not an approximation; the residual
-$8.1 \times 10^{-7}$ of Table~\ref{tab:fit} is therefore interpretable
-as the finite-scale, survival-conditioned deviation of real data from
-Haar measure---a measurable quantity rather than unexplained noise.
-One further nuance for any comparison: the $1/d$ branch-uniformity of
-the generalized-mapping literature and the odd-occupation frequency
-$1/3$ of the raw map live in different step conventions (shortcut vs
-raw) and must not be numerically identified.
+\paragraph{Consequences for numerical work.} A window that spans a whole
+number of doublings averages every mode of integer frequency to zero, so
+dyadic windows hide the oscillation; Sultanow~\cite{Sultanow} uses such
+windows and reports no persistent oscillation, which is consistent with
+what we see. Windows that are not whole doublings, or estimates that
+weight positions unevenly, inherit the slowly fading modes. At $0.5\%$
+per doubling, the $1/53$ mode of amplitude about $5$ points needs more
+than $300$ further doublings to fall below one point.
 
-\paragraph{Limitations.}
-(1) M4's residual error is dominated by the Bernoulli top-bit model;
-replacing it with the exact $2$-adic higher-bit dynamics would remove
-this term at computational cost.  (2) The transcendence and lattice
-layers of~\cite{simonsdeweger05} are reproduced only at their
-boundaries; we verify the gap equations and the published eliminations'
-arithmetic, not the deep inputs.  (3) Our search scale ($5 \times 10^9$)
-is nine orders of magnitude short of the $x_{\min}$ bound needed to
-settle the $m = 76, 77$ candidates.  (4) All claims are distributional;
-none bears on almost-orbit or divergence questions.
+\paragraph{Open question.} The model predicts which periods appear and
+how fast each fades, but not how strong each is for a given basin and
+map: why $1/106$ dominates for $3n-1$ and $1/53$ for $3n+5$. Presumably
+this is fixed by the structure of the basins at small $n$, where the
+heuristic~\eqref{eq:merge} does not yet hold; we leave it open.
 
-\paragraph{Outlook.}
-The decomposition suggests concrete next steps: the class-conditioned
-walks predict \emph{which} convergents a deeper near-miss search should
-hit; the same killed-automaton machinery applies verbatim to other
-generalized maps (a $3n-1$ control, where nontrivial cycles exist,
-would falsifiability-test the whole apparatus); and the spectrum of the
-residue chain (beyond the parity observable) remains unexplored.
-
-\section{Conclusion}
-We decomposed the Collatz glide distribution into parity correlation,
-residue structure, and first-passage killing; validated each layer
-against $5 \times 10^9$ verified trajectories; proved the exact
-$(-1/2)^k$ mixing law of the residue chain; identified the alternating
-ramp mechanism behind the heavy tail; and closed the loop with
-extremes and cycle-side gap theory.  The classical coin-flip picture is
-not wrong so much as incomplete: it survives as the stationary
-marginal of a chain whose correlations, classes, and killing carry the
-distribution.
-
-\section*{Reproducibility statement}
-Every number in this paper regenerates from the open pipeline
-\texttt{collatzlab} (Python, standard library; optional OpenCL and
-matplotlib) and the $186$\,GB verified database: unit-tested kernels
-($104$ tests), checksum-verified GPU/CPU equivalence, and one command
-per experiment, e.g.\
-\begin{quote}\footnotesize\ttfamily
-collatzlab stats --sections terras\_decay,tail\_decomposition,\\
-walk\_validation,class\_walk\_validation,residue\_spectrum,\\
-champion\_extremes,cycle\_nearmiss,cycle\_theory,cycle\_gaps
-\end{quote}
-The population run (\texttt{class\_walk\_population}) is an explicit
-full-table scan.  The Simons--de Weger constants are computed from
-definitions in exact arithmetic; published values appear only for
-comparison.
+\paragraph{Limitations.} Equation~\eqref{eq:merge} is a heuristic, not a
+theorem: it assumes residue independence locally, which we tested only
+globally. The fade rates are fitted over seven doublings, the last of
+them partial, and individual basins scatter by several tenths of a point
+or more. Section~\ref{sec:prop} tests~\cite[Prop.~12.35]{PT} only for
+$3n-1$ and only at the level of our reading of their definitions. All
+counts stop at $10^9$, far below the $3n+1$ verification
+bound~\cite{Barina}.

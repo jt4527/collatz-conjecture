@@ -1,0 +1,154 @@
+\section{Log-periodic oscillation of local shares}\label{sec:osc}
+
+\subsection{Observation}
+
+Cumulative shares settle quickly, but the share of a basin in a short
+window does not. Figure~\ref{fig:local} shows the share of the basin of
+$1$ under $3n-1$ in windows of $1/512$ of a doubling (that is, of
+$\log_2 n$), over $2^{26}\le n\le 2^{28}$. It moves between about $15\%$
+and $50\%$ around its mean of $32.7\%$, with a visible period of $1/12$
+of a doubling. The same holds for every basin of both maps except the
+control basin of $5$ under $3n+5$.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{figures/local_share.pdf}
+\caption{Share of starts $n$ whose $3n-1$ orbit ends in the cycle of $1$,
+in windows of $1/512$ of a doubling, for $2^{26}\le n\le 2^{28}$. Each
+window pools blocks of $10^4$ consecutive starts. Dashed: the share of
+all starts up to $10^9$.}\label{fig:local}
+\end{figure}
+
+A Fourier analysis of the windowed share over each doubling
+$[2^j,2^{j+1})$ shows a short list of dominant frequencies: $12$, $41$,
+$53$, $94$, $106$ and $147$ cycles per doubling, with weaker peaks at
+$200$ and $253$. The strongest is $53$ for $3n+5$ and $106$ for $3n-1$.
+
+\subsection{A merging relation}
+
+Let $f(x)$ be the local density of a basin $G$ near $x$. Even numbers
+near $x$ are $2m$ with $m$ near $x/2$, and $2m\in G\iff m\in G$; this
+contributes $\tfrac12 f(x/2)$. Odd numbers $n$ near $x$ satisfy
+$n\in G \iff (3n+b)/2 \in G$, and $(3n+b)/2$ lies near $3x/2$ in a fixed
+residue class modulo $3$. If membership in $G$ is independent of residue
+modulo $3$, as Section~\ref{sec:densities} found, this contributes
+$\tfrac12 f(3x/2)$. Hence, heuristically,
+\begin{equation}\label{eq:merge}
+  f(x) \approx \tfrac12 f(x/2) + \tfrac12 f(3x/2).
+\end{equation}
+Table~\ref{tab:merge} tests~\eqref{eq:merge} on windows of $1/128$ of a
+doubling from $2^{21.5}$ to $10^9$: the right-hand side, computed from
+the data, predicts the left-hand side with correlation $0.96$--$0.99$
+for every basin, and the residual is a fifth to a third of the spread.
+
+\begin{table}[ht]
+\centering
+\caption{Test of the merging relation~\eqref{eq:merge} on windowed
+shares (windows of $1/128$ doubling). Spread and residual are standard
+deviations in percentage points.}\label{tab:merge}
+\begin{tabular}{llrrr}
+\toprule
+map & basin & spread & residual & correlation\\
+\midrule
+\tabinput{tables/merging.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Which periods, and how fast they fade}
+
+Write $t=\log_2 x$ and $\alpha=\log_2(3/2)$. Then \eqref{eq:merge}
+becomes the linear relation $g(t)=\tfrac12 g(t-1)+\tfrac12 g(t+\alpha)$,
+whose exponential solutions $e^{st}$ satisfy
+\begin{equation}\label{eq:char}
+  1 = \tfrac12 e^{-s} + \tfrac12 e^{\alpha s}.
+\end{equation}
+The root $s=0$ is the constant density. A purely oscillating solution
+$s=2\pi i k$ with integer $k$ would need $e^{2\pi i k\alpha}=1$, which is
+impossible because $\alpha$ is irrational. But when $k\alpha$ is close
+to an integer, \eqref{eq:char} has a root close to $2\pi i k$ with small
+negative real part: a mode of period $1/k$ doubling that fades slowly.
+The fade per doubling is $e^{\operatorname{Re} s}-1$.
+
+\begin{table}[ht]
+\centering
+\caption{Roots of~\eqref{eq:char} near $2\pi i k$. The fade is the
+change in amplitude per doubling, $e^{\operatorname{Re}s}-1$.}\label{tab:modes}
+\begin{tabular}{lrrrr}
+\toprule
+period & $k\alpha$ & $\operatorname{Im} s$ & $\operatorname{Re} s$ & fade\\
+\midrule
+\tabinput{tables/modes.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:modes} lists the roots for the observed frequencies. The
+denominators $12$, $41$ and $53$ are denominators of convergents of
+$\alpha$ ($7/12$, $24/41$, $31/53$); $94=41+53$, $106=2\cdot53$ and
+$147=94+53$ give further near-integers. The convergent $31/53$ is
+equivalent to $84/53\approx\log_2 3$, and $7/12$ and $31/53$ are the
+familiar approximations of the perfect fifth in $12$- and $53$-tone
+equal temperament.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{figures/fade.pdf}
+\caption{Amplitude of the periods $1/12$, $1/53$ and $1/106$ in each
+doubling $[2^j,2^{j+1})$, $j=23,\dots,29$ (the last doubling ends at
+$10^9$). Points: measured. Lines: decay at the rate of the
+corresponding root of~\eqref{eq:char}, started from the first point.
+(a)~$3n-1$, basin of $1$, windows of $1/512$ doubling.
+(b)~$3n+5$, amplitudes summed over the basins of $1,19,23,187,347$,
+windows of $1/1024$ doubling.}\label{fig:fade}
+\end{figure}
+
+\subsection{Measured fades}
+
+For each basin and each doubling $j=23,\dots,29$ we measured the
+amplitude of each frequency, and fitted a log-linear trend across
+doublings. Table~\ref{tab:minus} and Figure~\ref{fig:fade}(a) show the
+result for the basin of $1$ under $3n-1$; Table~\ref{tab:plus5} and
+Figure~\ref{fig:fade}(b) for $3n+5$.
+
+\begin{table}[ht]
+\centering
+\caption{$3n-1$, basin of $1$: amplitude (percentage points) of three
+periods per doubling, and the fitted fade against the model.
+$^*$Partial doubling, ending at $10^9$.}\label{tab:minus}
+\begin{tabular}{lrrr}
+\toprule
+doubling & $1/12$ & $1/53$ & $1/106$\\
+\midrule
+\tabinput{tables/minus_amps.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{$3n+5$: fitted fade per doubling (\%) for each period and
+basin, doublings $2^{23}$ to $2^{29}$. ``Combined'' fits the summed
+amplitudes.}\label{tab:plus5}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & $1/12$ & $1/41$ & $1/53$ & $1/94$ & $1/106$ & $1/147$\\
+\midrule
+\tabinput{tables/plus5_fades.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+For $3n-1$ the measured fades of the three periods are $-9.7\%$,
+$-0.8\%$ and $-1.4\%$ per doubling against the model's $-9.9\%$,
+$-0.5\%$ and $-1.7\%$. For $3n+5$ the combined fades of all six periods
+lie within $0.9$ percentage points of the model, and the ordering is the
+same: $1/53$ fades slowest, $1/12$ fastest. Individual basins scatter
+more, as expected from fits over seven points. The control basin of $5$
+has amplitude zero at every frequency (below $10^{-16}$ in floating
+point), as it must.
+
+Since~\eqref{eq:char} contains no information about $b$, it predicts the
+same fade rates for both maps and every basin; the data agree. What it
+does not predict is the \emph{size} of each mode, which differs between
+basins and maps (Section~\ref{sec:discussion}).
