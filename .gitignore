@@ -35,3 +35,6 @@ __pycache__/
 
 # campaign packed files (bulk pipeline intermediate data)
 scan_chunks/
+
+# Downloaded papers (publishers' copies, keep out of the repo)
+reports/*.pdf
